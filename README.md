@@ -75,4 +75,6 @@ Setting this up for yourself, including locking the site and the optional "Log i
 
 [MIT](LICENSE). This covers this project's own work only. Warhammer and all related names are trademarks of Games Workshop.
 
+*Built with AI assistance, lovingly verified by a human.*
+
 *Unofficial fan project. Not affiliated with or endorsed by Games Workshop.*
