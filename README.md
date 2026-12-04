@@ -11,7 +11,7 @@ Anyone with the link can view. Only invited players can edit.
 - **Sector map:** star systems glow in the colour of the faction that holds them. A ring split into several colours means the system is **contested** (its planets are held by different factions).
 - **System maps:** tap a system, then tap it again (or press **Open system map**) to see its planets on their orbits, each ringed in its owner's colour.
 - **Pins:** fleets, fortresses, objectives, relics, portals, hazards and notes, coloured by faction.
-- **Info tab:** who's leading, the latest turn's results, territory and the scoreboard.
+- **Info tab:** who's leading, the latest battles and what changed hands, territory and the scoreboard.
 - **Battles tab:** every battle with attacker, defender, result, players and what changed hands.
 - **Factions tab:** each faction's record, plus where their fleets and other pins are. Tap one to jump to it.
 - **Several campaigns:** switch between them with the picker at the top. Archived campaigns stay viewable but can't be changed.
@@ -38,8 +38,9 @@ On a phone, the panel slides up from the bottom. Tap the handle to make it bigge
 ### After a game night
 
 1. **Battles → Record battle.** Pick the location first. The defender is filled in with whoever holds it. Choose the result, and the form shows exactly what will change hands, for example *Tarsis Hive: Imperium → Necrons*. Untick *Winner takes control* if it shouldn't.
-2. When the turn is over, press **End turn** in the Info tab.
-3. Press **Save**. Viewers see the update within about 5 minutes.
+2. Press **Save**. Viewers see the update within about 5 minutes.
+
+Changed your mind? **Cancel changes** throws away everything since the last save. Hover over any button or map item to see what it does.
 
 If someone else saved while you were editing, both sets of changes are combined automatically.
 

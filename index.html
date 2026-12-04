@@ -19,13 +19,14 @@
         <div id="subtitle"></div>
       </div>
     </div>
-    <select id="campaign" aria-label="Campaign" hidden></select>
+    <select id="campaign" aria-label="Campaign" title="Switch campaign" hidden></select>
     <nav id="crumbs" aria-label="Map level"></nav>
     <div class="actions">
       <span id="dirty" hidden>Unsaved changes</span>
-      <button id="btn-save" class="primary" hidden>Save</button>
+      <button id="btn-discard" class="danger" hidden title="Throw away all unsaved changes and go back to the last save">Cancel changes</button>
+      <button id="btn-save" class="primary" hidden title="Publish your changes so everyone sees them (Ctrl+S)">Save</button>
       <button id="btn-edit">Edit</button>
-      <button id="btn-menu" title="Menu" aria-label="Menu">&#8943;</button>
+      <button id="btn-menu" title="Menu: campaigns, backups, sharing, log out" aria-label="Menu">&#8943;</button>
     </div>
   </header>
 
@@ -36,18 +37,18 @@
       <div id="palette" hidden></div>
       <div id="hint"></div>
       <div id="zoomctl">
-        <button data-zoom="in" title="Zoom in" aria-label="Zoom in">+</button>
-        <button data-zoom="out" title="Zoom out" aria-label="Zoom out">&minus;</button>
-        <button data-zoom="fit" title="Fit to screen" aria-label="Fit to screen">&#9635;</button>
+        <button data-zoom="in" title="Zoom in (or scroll / pinch)" aria-label="Zoom in">+</button>
+        <button data-zoom="out" title="Zoom out (or scroll / pinch)" aria-label="Zoom out">&minus;</button>
+        <button data-zoom="fit" title="Show the whole map" aria-label="Fit to screen">&#9635;</button>
       </div>
     </section>
 
     <aside id="side">
-      <button id="sheet-handle" aria-label="Show more"><span></span></button>
+      <button id="sheet-handle" aria-label="Show more" title="Tap or swipe up for more, swipe down for less"><span></span></button>
       <div class="tabs" role="tablist">
-        <button data-tab="info" class="on">Info</button>
-        <button data-tab="battles">Battles</button>
-        <button data-tab="factions">Factions</button>
+        <button data-tab="info" class="on" title="Overview, standings and details of what you select">Info</button>
+        <button data-tab="battles" title="Every battle fought, newest first">Battles</button>
+        <button data-tab="factions" title="Each faction's record and where their fleets are">Factions</button>
       </div>
       <div id="panel"></div>
     </aside>

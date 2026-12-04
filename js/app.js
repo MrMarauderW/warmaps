@@ -73,7 +73,7 @@ const archived = () => entry()?.status === 'archived';
 
 function normalize(d) {
   d = d && typeof d === 'object' ? d : {};
-  d.meta = Object.assign({ name: 'Untitled campaign', subtitle: '', turn: 1 }, d.meta);
+  d.meta = Object.assign({ name: 'Untitled campaign', subtitle: '' }, d.meta);
   for (const k of ['factions', 'systems', 'lanes', 'pins', 'battles']) if (!Array.isArray(d[k])) d[k] = [];
   d.systems.forEach(s => { if (!Array.isArray(s.planets)) s.planets = []; });
   d.battles.forEach(b => { if (!('players' in b)) b.players = ''; });
@@ -157,6 +157,30 @@ function renderSaveState() {
   $('#dirty').hidden = !S.dirty;
   $('#dirty').textContent = n ? `${n} unsaved change${n === 1 ? '' : 's'}` : 'Unsaved changes';
   $('#btn-save').hidden = !(S.edit && S.dirty);
+  $('#btn-discard').hidden = !S.dirty;
+}
+
+async function discardChanges() {
+  const n = S.changes.length;
+  if (!confirm(`Throw away ${n ? `${n} unsaved change${n === 1 ? '' : 's'}` : 'your unsaved changes'}? The campaign goes back to how it was at the last save. This can't be undone.`)) return;
+  const savedIndex = JSON.parse(S.baseIndex || '[]');
+  const stillExists = savedIndex.some(c => c.slug === S.slug) || S.legacy?.slug === S.slug;
+  S.index = savedIndex;
+  S.indexDirty = false;
+  S.changes = []; S.undo = []; S.redo = []; S.battleDraft = null; S.laneStart = null;
+  if (stillExists) {
+    S.data = normalize(JSON.parse(S.base));
+  } else {
+    // An unsaved new campaign: go back to the one that was open before.
+    const slug = pickSlug() || savedIndex[0]?.slug;
+    if (slug) { await loadCampaign(slug); const url = new URL(location.href); url.searchParams.set('c', slug); history.replaceState(null, '', url); }
+  }
+  if (S.legacy && S.needsBranch && S.edit) S.legacy = { ...S.legacy, data: normalize(JSON.parse(S.base)) };
+  if (S.systemId && !curSys()) { S.level = 'sector'; S.systemId = null; }
+  if (S.sel && !resolveSel(S.sel)) S.sel = null;
+  setDirty(false);
+  render();
+  toast('Changes thrown away.');
 }
 
 function resolveSel(sel) {
@@ -452,6 +476,14 @@ function defs() {
 
 const isPhone = () => matchMedia('(max-width: 860px)').matches;
 const sheetPx = () => (isPhone() ? ($('#side').getBoundingClientRect().height || 0) : 0);
+const TIPS = {
+  viewSystem: 'click for details, click again to open its map',
+  editSystem: 'drag to move, click to rename or change owner',
+  viewPlanet: 'click for details and lore',
+  editPlanet: 'drag along the orbits to move, click to edit',
+  viewPin: 'click for details',
+  editPin: 'drag to move, click to edit',
+};
 const scaleFor = () => clamp(S.k, 1, 4) * (isPhone() ? 0.72 : 1);
 function battlesAt(sysId, planetId) {
   return D().battles.filter(b => b.system === sysId && (planetId === undefined || b.planet === planetId));
@@ -478,7 +510,7 @@ function systemRing(s) {
 function pinSVG(p) {
   const c = fColor(p.faction), s = scaleFor();
   const sel = S.sel?.kind === 'pin' && S.sel.id === p.id ? ' sel' : '';
-  return `<g class="pin${sel}" data-kind="pin" data-id="${esc(p.id)}" transform="translate(${p.x} ${p.y}) scale(${s})" style="color:${esc(c)}">
+  return `<g class="pin${sel}" data-kind="pin" data-id="${esc(p.id)}" transform="translate(${p.x} ${p.y}) scale(${s})" style="color:${esc(c)}"><title>${esc(p.label || ICONS[p.icon]?.label || 'Pin')}: ${S.edit ? TIPS.editPin : TIPS.viewPin}</title>
     <circle class="hit" r="${Math.max(20, 22 * S.k / s)}"/>
     <circle class="pinbg" r="14"/>
     <g transform="translate(-9 -9) scale(.75)" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${(ICONS[p.icon] || ICONS.note).d}"/></g>
@@ -498,7 +530,7 @@ function sectorSVG() {
     const same = A.controller && A.controller === B.controller && faction(A.controller);
     const id = laneId(l);
     const sel = S.sel?.kind === 'lane' && S.sel.id === id ? ' sel' : '';
-    return `<g class="lane${sel}" data-kind="lane" data-id="${esc(id)}">
+    return `<g class="lane${sel}" data-kind="lane" data-id="${esc(id)}"><title>Warp lane ${esc(A.name)} ↔ ${esc(B.name)}${S.edit ? ': select it, then Delete to remove it' : ''}</title>
       <line class="hit" x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}"/>
       <line class="line${same ? '' : ' contested'}" x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}" stroke="${same ? esc(fColor(A.controller)) : '#56627a'}"/>
     </g>`;
@@ -510,7 +542,7 @@ function sectorSVG() {
       const a = (-90 + i * 45) * Math.PI / 180;
       return `<circle class="pdot" cx="${(Math.cos(a) * 25).toFixed(1)}" cy="${(Math.sin(a) * 25).toFixed(1)}" r="2.6" fill="${esc(fColor(p.controller))}"/>`;
     }).join('');
-    return `<g class="system${sel}${start}" data-kind="system" data-id="${esc(s.id)}" transform="translate(${s.x} ${s.y}) scale(${sc})">
+    return `<g class="system${sel}${start}" data-kind="system" data-id="${esc(s.id)}" transform="translate(${s.x} ${s.y}) scale(${sc})"><title>${esc(s.name)}: ${S.edit ? TIPS.editSystem : TIPS.viewSystem}</title>
       <circle class="hit" r="${Math.max(34, 22 * S.k / sc)}"/>
       <circle class="selring" r="31"/>
       ${systemRing(s)}
@@ -538,7 +570,7 @@ function systemSVG() {
     const x = Math.cos(a) * R, y = Math.sin(a) * R, sz = p.size || 14;
     const ctl = faction(p.controller);
     const sel = S.sel?.kind === 'planet' && S.sel.id === p.id ? ' sel' : '';
-    return `<g class="planet${sel}" data-kind="planet" data-id="${esc(p.id)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${sc})">
+    return `<g class="planet${sel}" data-kind="planet" data-id="${esc(p.id)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${sc})"><title>${esc(p.name)}: ${S.edit ? TIPS.editPlanet : TIPS.viewPlanet}</title>
       <circle class="hit" r="${Math.max(sz + 14, 22 * S.k / sc)}"/>
       <circle class="selring" r="${sz + 12}"/>
       ${ctl ? `<circle class="ctl" r="${sz + 6}" stroke="${esc(ctl.color)}"/>` : ''}
@@ -562,7 +594,7 @@ function renderMap(onlyMap) {
 function renderTop() {
   const m = D().meta;
   $('#title').textContent = m.name || 'Warmaps';
-  $('#subtitle').textContent = [m.subtitle, m.turn ? `Turn ${m.turn}` : '', archived() ? 'Archived' : ''].filter(Boolean).join(' · ');
+  $('#subtitle').textContent = [m.subtitle, archived() ? 'Archived' : ''].filter(Boolean).join(' · ');
   document.title = `${m.name || 'Warmaps'} · Warmaps`;
 
   const picker = $('#campaign');
@@ -577,19 +609,26 @@ function renderTop() {
   const eb = $('#btn-edit');
   eb.textContent = S.edit ? 'Done' : archived() ? 'Archived' : (token ? 'Edit' : 'Log in to edit');
   eb.disabled = !S.edit && archived();
-  eb.title = archived() ? 'This campaign is archived and read-only. Unarchive it from the menu.' : '';
+  eb.title = archived() ? 'This campaign is archived and read-only. Unarchive it from the menu.'
+    : S.edit ? 'Stop editing. Unsaved changes are kept until you Save or Cancel them.'
+      : token ? 'Start editing the map' : 'Log in to edit (you need to be invited)';
   eb.classList.toggle('on', S.edit);
   document.body.classList.toggle('editing', S.edit);
   renderSaveState();
 }
 
+const PIN_TIPS = {
+  fleet: 'a fleet or army on the move', fortress: 'a stronghold or defended position', battle: 'an ongoing or famous fight',
+  objective: 'something worth capturing', relic: 'an artefact or treasure', outpost: 'a small base or claim',
+  tomb: 'an ancient tomb or ruin', hazard: 'a warp storm or other danger', portal: 'a gate or shortcut between places', note: 'a free note for anything else',
+};
 const TOOLS = [
-  { id: 'select', icon: 'cursor', label: 'Select', title: 'Select & move', key: 'v', levels: ['sector', 'system'] },
-  { id: 'system', icon: 'star', label: 'System', title: 'Add star system', key: 's', levels: ['sector'] },
-  { id: 'lane', icon: 'lane', label: 'Lane', title: 'Connect two systems', key: 'l', levels: ['sector'] },
-  { id: 'planet', icon: 'planet', label: 'Planet', title: 'Add planet', key: 'p', levels: ['system'] },
-  { id: 'pin', icon: 'pin', label: 'Pin', title: 'Place pin', key: 'i', levels: ['sector', 'system'] },
-  { id: 'delete', icon: 'trash', label: 'Delete', title: 'Delete', key: 'x', levels: ['sector', 'system'] },
+  { id: 'select', icon: 'cursor', label: 'Select', title: 'Select things to edit them; drag systems, planets and pins to move them', key: 'v', levels: ['sector', 'system'] },
+  { id: 'system', icon: 'star', label: 'System', title: 'Add a star system: click an empty spot on the map', key: 's', levels: ['sector'] },
+  { id: 'lane', icon: 'lane', label: 'Lane', title: 'Connect two systems with a warp lane: click one, then the other', key: 'l', levels: ['sector'] },
+  { id: 'planet', icon: 'planet', label: 'Planet', title: 'Add a planet: click near an orbit', key: 'p', levels: ['system'] },
+  { id: 'pin', icon: 'pin', label: 'Pin', title: 'Mark a fleet, fortress, objective and more: pick an icon, then click the map', key: 'i', levels: ['sector', 'system'] },
+  { id: 'delete', icon: 'trash', label: 'Delete', title: 'Remove anything you click (Undo brings it back)', key: 'x', levels: ['sector', 'system'] },
 ];
 const HINTS = {
   view: 'Tap a system for details, tap it again to go inside · drag to pan · pinch or scroll to zoom',
@@ -610,11 +649,11 @@ function renderToolbar() {
     if (!tools.some(t => t.id === S.tool)) S.tool = 'select';
     tb.innerHTML = tools.map(t => `<button data-tool="${t.id}" class="${S.tool === t.id ? 'on' : ''}" title="${t.title} (${t.key.toUpperCase()})">${icon(t.icon, 20)}<span>${t.label}</span></button>`).join('')
       + '<span class="div"></span>'
-      + `<button data-act="undo" title="Undo (Ctrl+Z)" ${S.undo.length ? '' : 'disabled'}>${icon('undo', 20)}<span>Undo</span></button>`
-      + `<button data-act="redo" title="Redo (Ctrl+Y)" ${S.redo.length ? '' : 'disabled'}>${icon('redo', 20)}<span>Redo</span></button>`;
+      + `<button data-act="undo" title="Undo your last change (Ctrl+Z)" ${S.undo.length ? '' : 'disabled'}>${icon('undo', 20)}<span>Undo</span></button>`
+      + `<button data-act="redo" title="Redo what you just undid (Ctrl+Y)" ${S.redo.length ? '' : 'disabled'}>${icon('redo', 20)}<span>Redo</span></button>`;
     if (S.tool === 'pin') {
-      pal.innerHTML = PIN_ICONS.map(n => `<button data-pinicon="${n}" class="${S.pinIcon === n ? 'on' : ''}" title="${ICONS[n].label}">${icon(n, 20)}</button>`).join('')
-        + `<select id="pin-faction" title="Pin faction">${factionOptions(S.pinFaction, 'No faction')}</select>`;
+      pal.innerHTML = PIN_ICONS.map(n => `<button data-pinicon="${n}" class="${S.pinIcon === n ? 'on' : ''}" title="${ICONS[n].label} pin: ${PIN_TIPS[n] || ''}">${icon(n, 20)}</button>`).join('')
+        + `<select id="pin-faction" title="Which faction the new pin belongs to (sets its colour)">${factionOptions(S.pinFaction, 'No faction')}</select>`;
     }
   }
   let h = HINTS[S.edit ? S.tool : 'view'];
@@ -653,25 +692,25 @@ function battleCard(b) {
     <header><h4>${esc(b.title || 'Untitled battle')}</h4>${result}</header>
     <div class="vs">${chip(b.attacker)}<span>vs</span>${chip(b.defender)}</div>
     ${change}
-    <div class="meta">${b.turn ? `Turn ${esc(b.turn)} · ` : ''}${b.date ? `${esc(b.date)} · ` : ''}${s ? `<a href="#" data-goto="${esc(b.system)}" data-planet="${esc(b.planet || '')}">${where(b.system, b.planet)}</a>` : where(b.system, b.planet)}${b.players ? ` · ${esc(b.players)}` : ''}${b.recordedBy ? ` · recorded by ${esc(b.recordedBy)}` : ''}</div>
+    <div class="meta">${b.date ? `${esc(b.date)} · ` : ''}${s ? `<a href="#" data-goto="${esc(b.system)}" data-planet="${esc(b.planet || '')}">${where(b.system, b.planet)}</a>` : where(b.system, b.planet)}${b.players ? ` · ${esc(b.players)}` : ''}${b.recordedBy ? ` · recorded by ${esc(b.recordedBy)}` : ''}</div>
     ${notes(b.notes)}
-    ${S.edit ? `<div class="row"><button data-battle-edit="${esc(b.id)}">Edit</button><button class="danger" data-battle-del="${esc(b.id)}">Delete</button></div>` : ''}
+    ${S.edit ? `<div class="row"><button data-battle-edit="${esc(b.id)}" title="Change this battle's details">Edit</button><button class="danger" data-battle-del="${esc(b.id)}" title="Remove this battle from the log (owners stay as they are)">Delete</button></div>` : ''}
   </article>`;
 }
 
-function lastNightCard() {
-  const turns = D().battles.map(b => Number(b.turn) || 0);
-  if (!turns.length) return '';
-  const t = Math.max(...turns);
-  const bs = D().battles.filter(b => (Number(b.turn) || 0) === t);
-  const lines = bs.map(b => {
+function latestCard() {
+  if (!D().battles.length) return '';
+  // Most recent battles first: by date, then by the order they were recorded.
+  const recent = D().battles.map((b, i) => ({ b, i }))
+    .sort((x, y) => String(y.b.date || '').localeCompare(String(x.b.date || '')) || y.i - x.i)
+    .slice(0, 3).map(x => x.b);
+  const lines = recent.map(b => {
     const res = !b.winner ? 'no result yet' : b.winner === 'draw' ? `${esc(fName(b.attacker))} and ${esc(fName(b.defender))} drew`
       : `<strong style="color:${esc(fColor(b[b.winner]))}">${esc(fName(b[b.winner]))}</strong> beat ${esc(fName(b[b.winner === 'attacker' ? 'defender' : 'attacker']))}`;
-    const ch = b.change ? ` <span class="muted">· ${esc(b.change.name)} now ${esc(fName(b.change.to))}</span>` : (b.winner ? ' <span class="muted">· no territory changed</span>' : '');
+    const ch = b.change ? ` <span class="muted">· ${esc(b.change.name)} now ${esc(fName(b.change.to))}</span>` : (b.winner ? ' <span class="muted">· nothing changed hands</span>' : '');
     return `<li><a href="#" data-goto="${esc(b.system)}" data-planet="${esc(b.planet || '')}">${where(b.system, b.planet)}</a>: ${res}${ch}</li>`;
   }).join('');
-  const now = Number(D().meta.turn) || 0;
-  return `<section class="card summary"><h3>${t ? `Turn ${t} results` : 'Latest results'}${now > t ? ` <span class="muted">· now turn ${now}</span>` : ''}</h3><ul>${lines}</ul></section>`;
+  return `<section class="card summary"><h3>Latest battles</h3><ul>${lines}</ul></section>`;
 }
 
 function panelOverview() {
@@ -679,8 +718,7 @@ function panelOverview() {
   const total = Math.max(1, D().systems.length);
   let h = '';
   if (S.edit) {
-    h += `<h2>Campaign</h2>${field('Name', inp('meta', 'name', m.name))}${field('Subtitle', inp('meta', 'subtitle', m.subtitle))}`
-      + `<div class="row turnrow"><span>Turn <strong>${esc(m.turn)}</strong></span><button class="primary" data-endturn>End turn ${esc(m.turn)} → start ${(Number(m.turn) || 0) + 1}</button></div>`;
+    h += `<h2>Campaign</h2>${field('Name', inp('meta', 'name', m.name))}${field('Subtitle', inp('meta', 'subtitle', m.subtitle))}`;
   } else {
     h += `<h2>${esc(m.name)}</h2>${m.subtitle ? `<p class="muted">${esc(m.subtitle)}</p>` : ''}`;
   }
@@ -689,7 +727,7 @@ function panelOverview() {
     const tied = second && second.s.systems === top.s.systems && second.s.planets === top.s.planets && second.s.wins === top.s.wins;
     h += `<p class="headline">${tied ? `Dead heat: ${chip(top.f.id)} and ${chip(second.f.id)}` : `${chip(top.f.id)} lead with ${top.s.systems} system${top.s.systems === 1 ? '' : 's'} and ${top.s.planets} planet${top.s.planets === 1 ? '' : 's'}`}</p>`;
   }
-  h += lastNightCard();
+  h += latestCard();
   h += '<h3>Territory</h3><div class="bar">' + rank.map(({ f, s }) => `<span style="flex:${s.systems};background:${esc(f.color)}" title="${esc(f.name)}: ${s.systems}"></span>`).join('')
     + `<span style="flex:${total - rank.reduce((a, x) => a + x.s.systems, 0)};background:#2a3344"></span></div>`;
   h += '<table class="score"><thead><tr><th>#</th><th>Faction</th><th title="Systems">Sys</th><th title="Planets">Pla</th><th title="Wins">W</th><th title="Losses">L</th></tr></thead><tbody>'
@@ -710,14 +748,14 @@ function panelSystem(s) {
   let h = '';
   if (S.edit) {
     h += `<h2>Star system</h2>${field('Name', inp(t, 'name', s.name))}${field('Controlled by', sel(t, 'controller', factionOptions(s.controller)))}`
-      + field('Star colour', `<input type="color" data-target="${t}" data-bind="star" value="${esc(s.star || '#ffd27a')}">`)
+      + field('Star colour', `<input type="color" data-target="${t}" data-bind="star" value="${esc(s.star || '#ffd27a')}" title="Colour of the star at the centre">`)
       + field('Notes / lore', area(t, 'notes', s.notes));
   } else {
     h += `<h2>${esc(s.name)}</h2>${faction(s.controller) || !isContested(s) ? `<div class="row">${chip(s.controller)}</div>` : ''}`;
   }
   h += ownershipLine(s);
   if (!S.edit) h += notes(s.notes);
-  if (S.level === 'sector') h += `<button class="primary block" data-open="${esc(s.id)}">Open system map ›</button>`;
+  if (S.level === 'sector') h += `<button class="primary block" data-open="${esc(s.id)}" title="See this system's planets and pins">Open system map ›</button>`;
   h += `<h3>Planets (${s.planets.length})</h3>`;
   h += s.planets.length
     ? '<ul class="list">' + [...s.planets].sort((a, b) => (a.orbit || 0) - (b.orbit || 0)).map(p => `<li><a href="#" data-goto="${esc(s.id)}" data-planet="${esc(p.id)}">${esc(p.name)} <span class="muted small">${esc(p.type || '')}</span></a>${chip(p.controller)}</li>`).join('') + '</ul>'
@@ -726,7 +764,7 @@ function panelSystem(s) {
   if (pins.length) h += `<h3>Also here</h3><ul class="list">${pins.map(p => `<li><a href="#" data-pin="${esc(p.id)}">${icon(p.icon, 15)} ${esc(p.label || ICONS[p.icon]?.label)}</a>${p.faction ? chip(p.faction) : ''}</li>`).join('')}</ul>`;
   const bs = battlesAt(s.id);
   if (bs.length) h += `<h3>Battles here (${bs.length})</h3>${[...bs].reverse().slice(0, 4).map(battleCard).join('')}`;
-  if (S.edit) h += `<button class="block" data-newbattle="${esc(s.id)}">+ Record battle here</button><button class="danger block" data-del="system" data-id="${esc(s.id)}">Delete system</button>`;
+  if (S.edit) h += `<button class="block" data-newbattle="${esc(s.id)}" title="Log a battle fought in this system">+ Record battle here</button><button class="danger block" data-del="system" data-id="${esc(s.id)}" title="Remove this system, its planets and its lanes">Delete system</button>`;
   return h;
 }
 
@@ -743,7 +781,7 @@ function panelPlanet(s, p) {
   }
   const bs = battlesAt(s.id, p.id);
   if (bs.length) h += `<h3>Battles here (${bs.length})</h3>${[...bs].reverse().map(battleCard).join('')}`;
-  if (S.edit) h += `<button class="block" data-newbattle="${esc(s.id)}" data-planet="${esc(p.id)}">+ Record battle here</button><button class="danger block" data-del="planet" data-id="${esc(p.id)}">Delete planet</button>`;
+  if (S.edit) h += `<button class="block" data-newbattle="${esc(s.id)}" data-planet="${esc(p.id)}" title="Log a battle fought on this planet">+ Record battle here</button><button class="danger block" data-del="planet" data-id="${esc(p.id)}" title="Remove this planet">Delete planet</button>`;
   return h;
 }
 
@@ -755,7 +793,7 @@ function panelPin(p) {
   return `<h2>Pin</h2><p class="muted small">${locName}</p>${field('Label', inp(t, 'label', p.label))}${field('Faction', sel(t, 'faction', factionOptions(p.faction, 'No faction')))}`
     + field('Icon', sel(t, 'icon', PIN_ICONS.map(n => `<option value="${n}" ${n === p.icon ? 'selected' : ''}>${ICONS[n].label}</option>`).join('')))
     + field('Notes', area(t, 'notes', p.notes))
-    + `<button class="danger block" data-del="pin" data-id="${esc(p.id)}">Delete pin</button>`;
+    + `<button class="danger block" data-del="pin" data-id="${esc(p.id)}" title="Remove this pin from the map">Delete pin</button>`;
 }
 
 function panelLane(id) {
@@ -801,23 +839,23 @@ function battleForm() {
   return `<form id="battle-form" class="card">
     <h3>${b._new ? 'Record battle' : 'Edit battle'}</h3>
     ${field('Title', `<input name="title" value="${esc(b.title)}" placeholder="e.g. Siege of the Dust Gate" required>`)}
-    <div class="grid2">${field('Turn', `<input name="turn" type="number" min="0" value="${esc(b.turn)}">`)}${field('Date', `<input name="date" type="date" value="${esc(b.date)}">`)}</div>
+    ${field('Date', `<input name="date" type="date" value="${esc(b.date)}">`)}
     ${field('System', `<select name="system"><option value="">—</option>${D().systems.map(x => `<option value="${esc(x.id)}" ${x.id === b.system ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`)}
     ${field('Planet', `<select name="planet"><option value="">— in space / whole system</option>${planets.map(x => `<option value="${esc(x.id)}" ${x.id === b.planet ? 'selected' : ''}>${esc(x.name)} (${esc(fName(x.controller))})</option>`).join('')}</select>`)}
     <div class="grid2">${field('Attacker', `<select name="attacker">${fopts(b.attacker)}</select>`)}${field('Defender', `<select name="defender">${fopts(b.defender)}</select>`)}</div>
     ${b.attacker && b.attacker === b.defender ? '<p class="preview warn">Attacker and defender are the same faction.</p>' : ''}
     ${field('Result', `<select name="winner"><option value="" ${!b.winner ? 'selected' : ''}>— choose the result —</option><option value="attacker" ${b.winner === 'attacker' ? 'selected' : ''}>${esc(fName(b.attacker))} (attacker) won</option><option value="defender" ${b.winner === 'defender' ? 'selected' : ''}>${esc(fName(b.defender))} (defender) won</option><option value="draw" ${b.winner === 'draw' ? 'selected' : ''}>Draw</option></select>`)}
-    <label class="check"><input type="checkbox" name="transfer" ${b.transfer ? 'checked' : ''}> Winner takes control of the ${b.planet ? 'planet' : 'system'}</label>
+    <label class="check" title="Untick if the battle didn't change who holds the place"><input type="checkbox" name="transfer" ${b.transfer ? 'checked' : ''}> Winner takes control of the ${b.planet ? 'planet' : 'system'}</label>
     ${battlePreview(b)}
     ${field('Players (optional)', `<input name="players" value="${esc(b.players)}" placeholder="e.g. Dragos vs Andrei">`)}
     ${field('Notes', `<textarea name="notes" rows="3">${esc(b.notes)}</textarea>`)}
-    <div class="row"><button type="submit" class="primary">Save battle</button><button type="button" data-battle-cancel>Cancel</button></div>
+    <div class="row"><button type="submit" class="primary" title="Add the battle to the log (press Save at the top to publish)">Save battle</button><button type="button" data-battle-cancel title="Close the form without adding the battle">Cancel</button></div>
   </form>`;
 }
 
 function panelBattles() {
   let h = '';
-  if (S.edit) h += S.battleDraft ? battleForm() : '<button class="primary block" data-newbattle="">+ Record battle</button>';
+  if (S.edit) h += S.battleDraft ? battleForm() : '<button class="primary block" data-newbattle="" title="Log the result of a game: where, who fought and who won">+ Record battle</button>';
   let list = [...D().battles].reverse();
   if (S.level === 'system') {
     h += `<label class="check"><input type="checkbox" id="bfilter" ${S.battleFilter ? 'checked' : ''}> Only ${esc(curSys().name)}</label>`;
@@ -834,13 +872,13 @@ function panelFactions() {
     const pins = D().pins.filter(p => p.faction === f.id);
     const pinList = pins.length ? `<ul class="list small">${pins.map(p => `<li><a href="#" data-pin="${esc(p.id)}">${icon(p.icon, 14)} ${esc(p.label || ICONS[p.icon]?.label)}</a><span class="muted">${p.scope === 'sector' ? 'open space' : esc(sys(p.scope)?.name || '')}</span></li>`).join('')}</ul>` : '';
     if (S.edit) {
-      return `<div class="faction edit"><input type="color" data-target="faction:${esc(f.id)}" data-bind="color" value="${esc(f.color)}"><input data-target="faction:${esc(f.id)}" data-bind="name" value="${esc(f.name)}"><button class="danger icon" data-del="faction" data-id="${esc(f.id)}" title="Delete faction">${icon('trash', 16)}</button></div>`;
+      return `<div class="faction edit"><input type="color" data-target="faction:${esc(f.id)}" data-bind="color" value="${esc(f.color)}" title="Faction colour on the map"><input data-target="faction:${esc(f.id)}" data-bind="name" value="${esc(f.name)}"><button class="danger icon" data-del="faction" data-id="${esc(f.id)}" title="Remove this faction; what it held becomes unclaimed">${icon('trash', 16)}</button></div>`;
     }
     return `<div class="faction"><span class="sw" style="color:${esc(f.color)};border-color:${esc(f.color)}">${f.race ? emblem(f.race, 18) : ''}</span><div class="grow"><strong>${esc(f.name)}</strong><div class="muted small">${st[f.id].systems} systems · ${st[f.id].planets} planets · ${st[f.id].wins}W ${st[f.id].draws}D ${st[f.id].losses}L</div>${pinList}</div></div>`;
   }).join('');
   if (S.edit) {
     const used = new Set(D().factions.map(f => f.race).filter(Boolean));
-    h += `<div class="addfaction"><select id="race-pick"><option value="">+ Add a faction…</option>${RACES.map(r => `<option value="${r.id}" ${used.has(r.id) ? 'disabled' : ''}>${esc(r.name)}${used.has(r.id) ? ' (added)' : ''}</option>`).join('')}<option value="custom">Custom faction</option></select></div>`;
+    h += `<div class="addfaction"><select id="race-pick" title="Add a faction from the race list, or a custom one"><option value="">+ Add a faction…</option>${RACES.map(r => `<option value="${r.id}" ${used.has(r.id) ? 'disabled' : ''}>${esc(r.name)}${used.has(r.id) ? ' (added)' : ''}</option>`).join('')}<option value="custom">Custom faction</option></select></div>`;
   }
   return h;
 }
@@ -953,7 +991,7 @@ function select(selObj, focus = false) {
 function readBattleForm(form) {
   const f = new FormData(form);
   Object.assign(S.battleDraft, {
-    title: f.get('title') || '', turn: f.get('turn') || '', date: f.get('date') || '',
+    title: f.get('title') || '', date: f.get('date') || '',
     system: f.get('system') || '', planet: f.get('planet') || '',
     attacker: f.get('attacker') || '', defender: f.get('defender') || '', winner: f.get('winner') || '',
     transfer: f.get('transfer') === 'on', players: f.get('players') || '', notes: f.get('notes') || '',
@@ -967,7 +1005,7 @@ function saveBattle(form) {
   if (!b.winner) { toast('Choose the result first.'); return; }
   if (b.attacker === b.defender) { toast('Attacker and defender must be different factions.'); return; }
   const rec = {
-    id: b.id || uid('bt'), title: b.title.trim(), turn: b.turn ? Number(b.turn) : '', date: b.date,
+    id: b.id || uid('bt'), title: b.title.trim(), date: b.date,
     system: b.system, planet: b.planet, attacker: b.attacker, defender: b.defender, winner: b.winner,
     players: b.players.trim(), notes: b.notes, recordedBy: b.recordedBy || me?.login || '',
   };
@@ -997,7 +1035,7 @@ function newBattle(sysId = '', planetId = '') {
   const defender = (p ? p.controller : s?.controller) || '';
   const attacker = D().factions.find(f => f.id !== defender)?.id || '';
   S.battleDraft = {
-    _new: true, title: '', turn: D().meta.turn || '', date: today(), system, planet: planetId,
+    _new: true, title: '', date: today(), system, planet: planetId,
     attacker, defender: defender || D().factions.find(f => f.id !== attacker)?.id || '',
     winner: '', transfer: true, players: '', notes: '',
   };
@@ -1005,12 +1043,6 @@ function newBattle(sysId = '', planetId = '') {
   setSheet('full');
   renderPanel();
   $('#battle-form input[name="title"]')?.focus();
-}
-
-function endTurn() {
-  const t = Number(D().meta.turn) || 0;
-  mutate(`End turn ${t}`, d => { d.meta.turn = t + 1; });
-  toast(`Turn ${t + 1} has begun. Press Save to publish.`);
 }
 
 function addFaction(raceId) {
@@ -1045,7 +1077,7 @@ function newCampaignDialog() {
     S.index.push({ slug, name, status: 'active', created: today() });
     S.indexDirty = true;
     S.slug = slug;
-    S.data = normalize({ meta: { name, subtitle: '', turn: 1 }, factions });
+    S.data = normalize({ meta: { name, subtitle: '' }, factions });
     S.base = JSON.stringify(normalize({}));
     S.undo = []; S.redo = []; S.changes = [`New campaign ${name}`];
     const url = new URL(location.href); url.searchParams.set('c', slug); url.hash = '';
@@ -1355,6 +1387,7 @@ $('#crumbs').addEventListener('click', e => { if (e.target.closest('[data-go="se
 $('#campaign').addEventListener('change', e => openCampaign(e.target.value));
 $('#btn-edit').addEventListener('click', () => (S.edit ? exitEdit() : enterEdit()));
 $('#btn-save').addEventListener('click', () => save());
+$('#btn-discard').addEventListener('click', discardChanges);
 $('#btn-menu').addEventListener('click', menuDialog);
 document.querySelector('.tabs').addEventListener('click', e => {
   const b = e.target.closest('[data-tab]');
@@ -1447,7 +1480,6 @@ panel.addEventListener('click', e => {
   else if (b.dataset.del) deleteItem(b.dataset.del, b.dataset.id);
   else if (b.dataset.newbattle !== undefined) newBattle(b.dataset.newbattle, b.dataset.planet || '');
   else if (b.dataset.battleCancel !== undefined) { S.battleDraft = null; renderPanel(); }
-  else if (b.dataset.endturn !== undefined) endTurn();
   else if (b.dataset.battleEdit) {
     const bt = D().battles.find(x => x.id === b.dataset.battleEdit);
     S.battleDraft = { ...bt, transfer: false };
