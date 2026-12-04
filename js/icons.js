@@ -18,6 +18,7 @@ export const ICONS = {
   planet:  { label: 'Planet', d: 'M12 6 a6 6 0 1 0 0.01 0 Z M2 15 C5 19 19 9 22 9' },
   pin:     { label: 'Pin',    d: 'M12 22 C12 22 5 14 5 9 a7 7 0 0 1 14 0 C19 14 12 22 12 22 Z M12 7 a2 2 0 1 0 0.01 0' },
   trash:   { label: 'Delete', d: 'M4 6 H20 M9 6 V3 H15 V6 M6 6 L7 21 H17 L18 6 M10 10 V17 M14 10 V17' },
+  brush:   { label: 'Territory', d: 'M14 4l6 6-8 8H6v-6z M11 7l6 6 M3 21c1-3 2-4 4-4' },
   undo:    { label: 'Undo',   d: 'M9 14 L4 9 L9 4 M4 9 H15 a5 5 0 0 1 0 10 H11' },
   redo:    { label: 'Redo',   d: 'M15 14 L20 9 L15 4 M20 9 H9 a5 5 0 0 0 0 10 H13' },
 };

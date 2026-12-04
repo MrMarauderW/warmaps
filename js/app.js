@@ -3,6 +3,7 @@ import * as gh from './github.js';
 import { ICONS, PIN_ICONS, icon } from './icons.js';
 import { RACES, raceById, emblem } from './races.js';
 import { merge3 } from './merge.js';
+import { MAP_SIZES, TERRAIN, FEATURES, generatePlanet, planetSVG, mapDefs, mapBounds, hexAt, hexCenter, summary, brushHexes } from './planetgen.js';
 import { HAZARDS, DEFAULT_RADIUS, hazardType, hazardDefs, hazardSVG } from './hazards.js';
 
 /* ---------- helpers ---------- */
@@ -53,9 +54,9 @@ let me = null;
 const S = {
   index: [], slug: null, data: null, legacy: null,
   base: null, baseIndex: null, head: null, needsBranch: false, indexDirty: false,
-  level: 'sector', systemId: null,
+  level: 'sector', systemId: null, planetId: null,
   sel: null, edit: false, tool: 'select',
-  pinIcon: 'fleet', pinFaction: '', pinHazard: 'warp',
+  pinIcon: 'fleet', pinFaction: '', pinHazard: 'warp', paintFaction: null, brush: 1,
   laneStart: null,
   dirty: false, undo: [], redo: [], changes: [],
   tab: 'info', vb: { ...SECTOR_BOUNDS }, k: 1,
@@ -68,6 +69,15 @@ const fColor = id => faction(id)?.color || NEUTRAL;
 const fName = id => faction(id)?.name || 'Unclaimed';
 const sys = id => D().systems.find(s => s.id === id);
 const curSys = () => sys(S.systemId);
+const curPlanet = () => curSys()?.planets.find(p => p.id === S.planetId);
+const planetScope = pid => `planet:${pid}`;
+const defaultMapSize = p => ((p.size || 14) < 12 ? 'small' : (p.size || 14) < 22 ? 'medium' : 'large');
+const mapCache = new Map();
+function planetMap(p) {
+  const key = [p.id, p.type, p.orbit, p.mapSize || defaultMapSize(p), p.mapSeed || 0].join('|');
+  if (!mapCache.has(key)) { if (mapCache.size > 30) mapCache.clear(); mapCache.set(key, generatePlanet({ ...p, mapSize: p.mapSize || defaultMapSize(p) })); }
+  return mapCache.get(key);
+}
 const laneId = l => `${l[0]}|${l[1]}`;
 const entry = () => S.index.find(c => c.slug === S.slug);
 const archived = () => entry()?.status === 'archived';
@@ -190,6 +200,7 @@ function resolveSel(sel) {
   if (sel.kind === 'planet') return sys(sel.sys)?.planets.find(p => p.id === sel.id);
   if (sel.kind === 'pin') return D().pins.find(p => p.id === sel.id);
   if (sel.kind === 'lane') return D().lanes.find(l => laneId(l) === sel.id);
+  if (sel.kind === 'hex') return S.level === 'planet' ? sel : null;
   return null;
 }
 
@@ -352,18 +363,14 @@ function applyVB() {
 function fit() {
   let box;
   if (S.level === 'sector') {
-    const pts = [...D().systems.map(s => [s.x, s.y]), ...D().pins.filter(p => p.scope === 'sector').map(p => [p.x, p.y])];
-    if (!pts.length) box = { ...SECTOR_BOUNDS };
-    else {
-      const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
-      const pad = isPhone() ? 220 : 140;
-      box = { x: Math.min(...xs) - pad, y: Math.min(...ys) - pad, w: Math.max(...xs) - Math.min(...xs) + pad * 2, h: Math.max(...ys) - Math.min(...ys) + pad * 2 };
-    }
+    const b = sectorBox(), m = Math.max(b.w, b.h) * 0.04;
+    box = { x: b.x - m, y: b.y - m * 2, w: b.w + m * 2, h: b.h + m * 3 };
+  } else if (S.level === 'planet') {
+    const b = mapBounds(planetMap(curPlanet()).n);
+    box = { x: -24, y: -44, w: b.w + 48, h: b.h + 68 };
   } else {
-    const s = curSys();
-    const maxO = Math.max(3, ...s.planets.map(p => p.orbit || 1));
-    const r = orbitR(maxO) + 70;
-    box = { x: -r * 1.35, y: -r, w: r * 2.7, h: r * 2 };
+    const b = systemBox(curSys()), m = Math.max(b.w, b.h) * 0.04;
+    box = { x: b.x - m, y: b.y - m * 2, w: b.w + m * 2, h: b.h + m * 3 };
   }
   const r = svg.getBoundingClientRect();
   const visH = Math.max(120, r.height - (isPhone() ? 170 : 0));
@@ -390,6 +397,7 @@ function selPoint(selObj) {
   if (!o) return null;
   if (selObj.kind === 'planet') { const R = orbitR(o.orbit || 1), a = (o.angle || 0) * Math.PI / 180; return [Math.cos(a) * R, Math.sin(a) * R]; }
   if (selObj.kind === 'lane') return null;
+  if (selObj.kind === 'hex') return hexCenter(selObj.q, selObj.r);
   return [o.x, o.y];
 }
 function zoom(f, cx, cy) {
@@ -414,8 +422,9 @@ function toSvg(e) {
 function goSystem(id, { keepSel = false } = {}) {
   if (!sys(id)) return;
   clearTimeout(visTimer);
-  S.level = 'system'; S.systemId = id; S.laneStart = null;
-  if (!keepSel) S.sel = null;
+  const fromPlanet = S.level === 'planet' ? S.planetId : null;
+  S.level = 'system'; S.systemId = id; S.planetId = null; S.laneStart = null;
+  if (!keepSel) S.sel = fromPlanet && curSys().planets.some(p => p.id === fromPlanet) ? { kind: 'planet', id: fromPlanet, sys: id } : null;
   if (['system', 'lane'].includes(S.tool)) S.tool = 'select';
   history.replaceState(null, '', `${location.pathname}${location.search}#${encodeURIComponent(id)}`);
   if (isPhone()) document.body.dataset.sheet = 'peek';
@@ -424,10 +433,20 @@ function goSystem(id, { keepSel = false } = {}) {
 function goSector() {
   const from = S.systemId;
   clearTimeout(visTimer);
-  S.level = 'sector'; S.systemId = null; S.laneStart = null;
+  S.level = 'sector'; S.systemId = null; S.planetId = null; S.laneStart = null;
   S.sel = from && sys(from) ? { kind: 'system', id: from } : null;
   if (S.tool === 'planet') S.tool = 'select';
   history.replaceState(null, '', location.pathname + location.search);
+  if (isPhone()) document.body.dataset.sheet = 'peek';
+  render(); fit();
+}
+function goPlanet(sysId, planetId) {
+  const s = sys(sysId);
+  if (!s || !s.planets.some(p => p.id === planetId)) return;
+  clearTimeout(visTimer);
+  S.level = 'planet'; S.systemId = sysId; S.planetId = planetId; S.sel = null; S.laneStart = null;
+  if (['system', 'lane', 'planet'].includes(S.tool)) S.tool = 'select';
+  history.replaceState(null, '', `${location.pathname}${location.search}#${encodeURIComponent(sysId)}/${encodeURIComponent(planetId)}`);
   if (isPhone()) document.body.dataset.sheet = 'peek';
   render(); fit();
 }
@@ -437,6 +456,10 @@ function goTo(sysId, planetId) {
 }
 function goToPin(p) {
   if (p.scope === 'sector') { if (S.level !== 'sector') goSector(); }
+  else if (String(p.scope).startsWith('planet:')) {
+    const pid = p.scope.slice(7), s = D().systems.find(x => x.planets.some(q => q.id === pid));
+    if (s && (S.level !== 'planet' || S.planetId !== pid)) goPlanet(s.id, pid);
+  }
   else if (S.level !== 'system' || S.systemId !== p.scope) goSystem(p.scope);
   centerOn(p.x, p.y);
   select({ kind: 'pin', id: p.id, sys: S.systemId });
@@ -444,19 +467,57 @@ function goToPin(p) {
 
 /* ---------- map rendering ---------- */
 const starCache = {};
+// Chart backdrop: dark aged vellum with faint stains, sepia stars and a survey grid.
 function starfield(key, x0, y0, w, h, n) {
   if (starCache[key]) return starCache[key];
   const r = rng(key.length * 7919 + n);
-  let out = '';
-  const nebulae = ['#2a3d7a', '#3a1f5c', '#123f3a', '#4a1c2a'];
-  for (let i = 0; i < 7; i++) {
-    out += `<circle cx="${(x0 + r() * w).toFixed(0)}" cy="${(y0 + r() * h).toFixed(0)}" r="${(180 + r() * 320).toFixed(0)}" fill="${nebulae[i % 4]}" opacity="${(0.18 + r() * 0.2).toFixed(2)}" filter="url(#nebula)"/>`;
+  let out = `<rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="#15100a"/>`;
+  out += `<rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="url(#t-stipple)" opacity=".5"/>`;
+  const stains = ['#3a2a18', '#2a1f14', '#33261a', '#1f2a2a'];
+  for (let i = 0; i < 8; i++) {
+    out += `<circle cx="${(x0 + r() * w).toFixed(0)}" cy="${(y0 + r() * h).toFixed(0)}" r="${(200 + r() * 380).toFixed(0)}" fill="${stains[i % 4]}" opacity="${(0.35 + r() * 0.3).toFixed(2)}" filter="url(#nebula)"/>`;
   }
+  const step = 100;
+  let grid = '';
+  for (let x = Math.ceil(x0 / step) * step; x < x0 + w; x += step) grid += `M${x} ${y0}V${y0 + h}`;
+  for (let y = Math.ceil(y0 / step) * step; y < y0 + h; y += step) grid += `M${x0} ${y}H${x0 + w}`;
+  out += `<path d="${grid}" stroke="#8a6a36" stroke-opacity=".12" stroke-width="1" fill="none"/>`;
   for (let i = 0; i < n; i++) {
     const s = r();
-    out += `<circle cx="${(x0 + r() * w).toFixed(1)}" cy="${(y0 + r() * h).toFixed(1)}" r="${(s < 0.92 ? 0.6 + r() * 0.9 : 1.6 + r() * 1.2).toFixed(2)}" fill="#fff" opacity="${(0.25 + r() * 0.65).toFixed(2)}"/>`;
+    out += `<circle cx="${(x0 + r() * w).toFixed(1)}" cy="${(y0 + r() * h).toFixed(1)}" r="${(s < 0.93 ? 0.5 + r() * 0.8 : 1.4 + r() * 1).toFixed(2)}" fill="#e6d6b3" opacity="${(0.15 + r() * 0.45).toFixed(2)}"/>`;
   }
   return (starCache[key] = out);
+}
+
+// Brass frame, corner pieces, title plate and compass around a box of the map.
+function chartFrame(box, title) {
+  const { x, y, w, h } = box, u = Math.max(w, h) / 100;
+  let o = `<g class="frame" pointer-events="none">`;
+  o += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#120d08" stroke-width="${(u * 1.4).toFixed(1)}"/>`;
+  o += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="url(#brass)" stroke-width="${(u * 0.5).toFixed(1)}"/>`;
+  o += `<rect x="${x + u * 1.2}" y="${y + u * 1.2}" width="${w - u * 2.4}" height="${h - u * 2.4}" fill="none" stroke="#8a6a36" stroke-width="${(u * 0.15).toFixed(2)}"/>`;
+  for (const [cx, cy] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) {
+    o += `<g transform="translate(${cx} ${cy})"><rect x="${-u}" y="${-u}" width="${2 * u}" height="${2 * u}" fill="#120d08" stroke="url(#brass)" stroke-width="${(u * 0.35).toFixed(2)}" transform="rotate(45)"/><circle r="${(u * 0.35).toFixed(2)}" fill="#c9a052"/></g>`;
+  }
+  if (title) {
+    const fs = u * 2.1, tw = Math.min(w * 0.7, title.length * fs * 0.85 + fs * 2);
+    o += `<g class="cartouche" transform="translate(${x + w / 2} ${y})"><path d="M${-tw / 2 - fs} 0l${fs} ${-fs * 1.1}h${tw}l${fs} ${fs * 1.1}l${-fs} ${fs * 1.1}h${-tw}z" fill="#120d08" stroke="url(#brass)" stroke-width="${(u * 0.35).toFixed(2)}"/><text y="${(fs * 0.36).toFixed(1)}" text-anchor="middle" style="font-size:${fs.toFixed(1)}px">${title}</text></g>`;
+  }
+  const cr = u * 3.2;
+  o += `<g class="compass" transform="translate(${x + cr * 2.2} ${y + h})" opacity=".85"><circle r="${cr}" fill="#120d08" fill-opacity=".6" stroke="url(#brass)" stroke-width="${(u * 0.3).toFixed(2)}"/>${[0, 90, 180, 270].map(a => `<path d="M0 ${-cr * 0.95}L${cr * 0.18} 0L0 ${cr * 0.18}L${-cr * 0.18} 0Z" fill="${a === 0 ? '#c9a052' : '#e6d6b3'}" stroke="#1a140e" stroke-width="${(u * 0.1).toFixed(2)}" transform="rotate(${a})"/>`).join('')}<text y="${(-cr * 1.15).toFixed(1)}" text-anchor="middle" style="font-size:${(cr * 0.5).toFixed(1)}px">N</text></g>`;
+  return o + '</g>';
+}
+function sectorBox() {
+  const d = D();
+  const pts = [...d.systems.map(s => [s.x, s.y]), ...d.pins.filter(p => p.scope === 'sector').map(p => [p.x, p.y])];
+  if (!pts.length) return { ...SECTOR_BOUNDS };
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), pad = 160;
+  return { x: Math.min(...xs) - pad, y: Math.min(...ys) - pad, w: Math.max(...xs) - Math.min(...xs) + pad * 2, h: Math.max(...ys) - Math.min(...ys) + pad * 2 };
+}
+function systemBox(s) {
+  const maxO = Math.max(4, ...s.planets.map(p => p.orbit || 1));
+  const r = orbitR(maxO) + 80;
+  return { x: -r * 1.3, y: -r, w: r * 2.6, h: r * 2 };
 }
 
 function defs() {
@@ -467,7 +528,9 @@ function defs() {
   for (const [t, c] of Object.entries(PLANET_TYPES)) {
     g += `<radialGradient id="pl-${t}" cx=".35" cy=".32" r=".8"><stop offset="0" stop-color="${mix(c, '#ffffff', 0.45)}"/><stop offset=".55" stop-color="${c}"/><stop offset="1" stop-color="${mix(c, '#000000', 0.7)}"/></radialGradient>`;
   }
+  const facs = D().factions.map(f => ({ id: f.id, safe: safeId(f.id), color: f.color, name: f.name }));
   return `<defs>
+    ${mapDefs(facs)}
     <filter id="glow" x="-150%" y="-150%" width="400%" height="400%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
     <filter id="nebula" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="70"/></filter>
     <radialGradient id="corona"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset=".25" stop-color="currentColor" stop-opacity=".6"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient>
@@ -482,12 +545,12 @@ const sheetPx = () => (isPhone() ? ($('#side').getBoundingClientRect().height ||
 const TIPS = {
   viewSystem: 'click for details, click again to open its map',
   editSystem: 'drag to move, click to rename or change owner',
-  viewPlanet: 'click for details and lore',
+  viewPlanet: 'click for details, then Open planet map to see its surface',
   editPlanet: 'drag along the orbits to move, click to edit',
   viewPin: 'click for details',
   editPin: 'drag to move, click to edit',
 };
-const scaleFor = () => clamp(S.k, 1, 4) * (isPhone() ? 0.72 : 1);
+const scaleFor = () => (S.level === 'planet' ? 0.6 * clamp(S.k, 1, 4) : clamp(S.k, 1, 4) * (isPhone() ? 0.72 : 1));
 function battlesAt(sysId, planetId) {
   return D().battles.filter(b => b.system === sysId && (planetId === undefined || b.planet === planetId));
 }
@@ -513,20 +576,20 @@ function systemRing(s) {
 function pinSVG(p) {
   const c = fColor(p.faction), s = scaleFor();
   const sel = S.sel?.kind === 'pin' && S.sel.id === p.id ? ' sel' : '';
-  return `<g class="pin${sel}" data-kind="pin" data-id="${esc(p.id)}" transform="translate(${p.x} ${p.y}) scale(${s})" style="color:${esc(c)}"><title>${esc(p.label || ICONS[p.icon]?.label || 'Pin')}: ${S.edit ? TIPS.editPin : TIPS.viewPin}</title>
+  return `<g class="pin${sel}" data-kind="pin" data-id="${esc(p.id)}" transform="translate(${p.x} ${p.y}) scale(${s})" style="color:${esc(/^#[0-9a-f]{6}$/i.test(c) ? mix(c, '#000000', 0.35) : c)}"><title>${esc(p.label || ICONS[p.icon]?.label || 'Pin')}: ${S.edit ? TIPS.editPin : TIPS.viewPin}</title>
     <circle class="hit" r="${Math.max(20, 22 * S.k / s)}"/>
     <circle class="pinbg" r="14"/>
     <g transform="translate(-9 -9) scale(.75)" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${(ICONS[p.icon] || ICONS.note).d}"/></g>
-    ${p.label ? `<text class="pinlabel" y="30">${esc(p.label)}</text>` : ''}
+    ${p.label ? `<text class="pinlabel" y="30" style="fill:${esc(c)}">${esc(p.label)}</text>` : ''}
   </g>`;
 }
 
 function sectorSVG() {
   const d = D(), sc = scaleFor();
   let o = defs();
-  o += `<g class="stars">${starfield('sector', -1200, -900, 4000, 2800, 650)}</g>`;
+  o += `<g class="stars">${starfield('sector', -1600, -1200, 4800, 3400, 500)}</g>`;
   o += '<g class="territory">' + d.systems.filter(s => faction(s.controller))
-    .map(s => `<circle cx="${s.x}" cy="${s.y}" r="170" fill="url(#glow-${safeId(s.controller)})"/>`).join('') + '</g>';
+    .map(s => `<circle cx="${s.x}" cy="${s.y}" r="150" fill="url(#glow-${safeId(s.controller)})" opacity=".6"/><circle cx="${s.x}" cy="${s.y}" r="120" fill="url(#terr-${safeId(s.controller)})" opacity=".55"/><circle cx="${s.x}" cy="${s.y}" r="120" fill="none" stroke="${esc(fColor(s.controller))}" stroke-opacity=".45" stroke-width="1.5" stroke-dasharray="3 7"/>`).join('') + '</g>';
   o += '<g class="hazards">' + d.pins.filter(p => p.scope === 'sector' && p.icon === 'hazard').map(p => hazardSVG(p, p.radius || DEFAULT_RADIUS.sector, MOTION)).join('') + '</g>';
   o += '<g class="lanes">' + d.lanes.map(l => {
     const A = sys(l[0]), B = sys(l[1]);
@@ -536,7 +599,8 @@ function sectorSVG() {
     const sel = S.sel?.kind === 'lane' && S.sel.id === id ? ' sel' : '';
     return `<g class="lane${sel}" data-kind="lane" data-id="${esc(id)}"><title>Warp lane ${esc(A.name)} ↔ ${esc(B.name)}${S.edit ? ': select it, then Delete to remove it' : ''}</title>
       <line class="hit" x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}"/>
-      <line class="line${same ? '' : ' contested'}" x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}" stroke="${same ? esc(fColor(A.controller)) : '#56627a'}"/>
+      <line class="inkline" x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}"/>
+      <line class="line${same ? '' : ' contested'}" x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}" stroke="${same ? esc(fColor(A.controller)) : '#a8916a'}"/>
     </g>`;
   }).join('') + '</g>';
   o += '<g class="systems">' + d.systems.map(s => {
@@ -551,24 +615,27 @@ function sectorSVG() {
       <circle class="selring" r="31"/>
       ${systemRing(s)}
       ${dots}
-      <circle r="7.5" fill="${esc(s.star || '#ffd27a')}" filter="url(#glow)"/>
+      <circle r="9.5" class="starplate"/>
+      <path d="M0 -8L1.8 -1.8L8 0L1.8 1.8L0 8L-1.8 1.8L-8 0L-1.8 -1.8Z" fill="${esc(s.star || '#ffd27a')}" stroke="#1a140e" stroke-width=".8"/>
       <text class="label" y="50">${esc(s.name)}</text>
       ${badge(battlesAt(s.id).length, 22, -24)}
     </g>`;
   }).join('') + '</g>';
   o += '<g class="pins">' + d.pins.filter(p => p.scope === 'sector').map(pinSVG).join('') + '</g>';
+  o += chartFrame(sectorBox(), esc(d.meta.name || 'Sector').toUpperCase());
   return o;
 }
 
 function systemSVG() {
   const s = curSys(), sc = clamp(S.k, 1, 3) * (isPhone() ? 0.8 : 1);
   let o = defs();
-  o += `<g class="stars">${starfield('system', -1600, -1200, 3200, 2400, 500)}</g>`;
+  o += `<g class="stars">${starfield('system', -1800, -1400, 3600, 2800, 400)}</g>`;
   const maxO = Math.max(4, ...s.planets.map(p => p.orbit || 1));
   o += '<g class="orbits">';
   for (let i = 1; i <= maxO; i++) o += `<circle class="orbit" r="${orbitR(i)}"/>`;
   o += '</g>';
-  o += `<g class="sun" style="color:${esc(s.star || '#ffd27a')}"><circle r="130" fill="url(#corona)" opacity=".55"/><circle r="38" fill="${esc(s.star || '#ffd27a')}" filter="url(#glow)"/></g>`;
+  const rays = Array.from({ length: 16 }, (_, i) => { const a = i * Math.PI / 8, r1 = 44, r2 = i % 2 ? 58 : 72; return `M${(Math.cos(a) * r1).toFixed(1)} ${(Math.sin(a) * r1).toFixed(1)}L${(Math.cos(a) * r2).toFixed(1)} ${(Math.sin(a) * r2).toFixed(1)}`; }).join('');
+  o += `<g class="sun" style="color:${esc(s.star || '#ffd27a')}"><circle r="130" fill="url(#corona)" opacity=".35"/><path d="${rays}" stroke="#c9a052" stroke-width="2.2" stroke-linecap="round"/><circle r="38" fill="${esc(s.star || '#ffd27a')}" stroke="#1a140e" stroke-width="3"/><circle r="30" fill="none" stroke="#1a140e" stroke-opacity=".5" stroke-width="1" stroke-dasharray="2 4"/></g>`;
   o += '<g class="hazards">' + D().pins.filter(p => p.scope === s.id && p.icon === 'hazard').map(p => hazardSVG(p, p.radius || DEFAULT_RADIUS.system, MOTION)).join('') + '</g>';
   o += '<g class="planets">' + s.planets.map(p => {
     const R = orbitR(p.orbit || 1), a = (p.angle || 0) * Math.PI / 180;
@@ -579,18 +646,31 @@ function systemSVG() {
       <circle class="hit" r="${Math.max(sz + 14, 22 * S.k / sc)}"/>
       <circle class="selring" r="${sz + 12}"/>
       ${ctl ? `<circle class="ctl" r="${sz + 6}" stroke="${esc(ctl.color)}"/>` : ''}
-      <circle r="${sz}" fill="url(#pl-${PLANET_TYPES[p.type] ? p.type : 'dead'})"/>
+      <circle r="${sz}" fill="url(#pl-${PLANET_TYPES[p.type] ? p.type : 'dead'})" stroke="#1a140e" stroke-width="2"/>
       <text class="label" y="${sz + 26}">${esc(p.name)}</text>
       ${badge(battlesAt(s.id, p.id).length, sz + 8, -sz - 6)}
     </g>`;
   }).join('') + '</g>';
   o += '<g class="pins">' + D().pins.filter(p => p.scope === s.id).map(pinSVG).join('') + '</g>';
+  o += chartFrame(systemBox(s), esc(s.name).toUpperCase());
+  return o;
+}
+
+function planetLevelSVG() {
+  const p = curPlanet();
+  const map = planetMap(p);
+  const facs = D().factions.map(f => ({ id: f.id, safe: safeId(f.id), color: f.color, name: f.name }));
+  let o = defs();
+  o += `<g class="stars">${starfield('planet', -1600, -1200, 3200, 2400, 300)}</g>`;
+  o += planetSVG(map, { selected: S.sel?.kind === 'hex' ? S.sel : null, territory: p.territory || {}, factions: facs, title: esc(p.name).toUpperCase() });
+  o += '<g class="pins">' + D().pins.filter(x => x.scope === planetScope(p.id)).map(pinSVG).join('') + '</g>';
   return o;
 }
 
 function renderMap(onlyMap) {
   if (!D()) return;
-  svg.innerHTML = S.level === 'sector' ? sectorSVG() : systemSVG();
+  if (S.level === 'planet' && !curPlanet()) { S.level = curSys() ? 'system' : 'sector'; S.planetId = null; }
+  svg.innerHTML = S.level === 'sector' ? sectorSVG() : S.level === 'planet' ? planetLevelSVG() : systemSVG();
   svg.dataset.tool = S.edit ? S.tool : 'view';
   if (!onlyMap) applyVB();
 }
@@ -610,7 +690,9 @@ function renderTop() {
   const c = $('#crumbs');
   c.innerHTML = S.level === 'sector'
     ? '<span class="crumb cur">Sector map</span>'
-    : `<button class="crumb" data-go="sector">‹ Sector map</button><span class="sep">›</span><span class="crumb cur">${esc(curSys()?.name)}</span>`;
+    : S.level === 'planet'
+      ? `<button class="crumb" data-go="sector">‹ Sector</button><span class="sep">›</span><button class="crumb" data-go="system">${esc(curSys()?.name)}</button><span class="sep">›</span><span class="crumb cur">${esc(curPlanet()?.name)}</span>`
+      : `<button class="crumb" data-go="sector">‹ Sector map</button><span class="sep">›</span><span class="crumb cur">${esc(curSys()?.name)}</span>`;
   const eb = $('#btn-edit');
   eb.textContent = S.edit ? 'Done' : archived() ? 'Archived' : (token ? 'Edit' : 'Log in to edit');
   eb.disabled = !S.edit && archived();
@@ -628,12 +710,13 @@ const PIN_TIPS = {
   tomb: 'an ancient tomb or ruin', hazard: 'a warp storm, ion storm, asteroid field or gravity rift, drawn as an area on the map', portal: 'a gate or shortcut between places', note: 'a free note for anything else',
 };
 const TOOLS = [
-  { id: 'select', icon: 'cursor', label: 'Select', title: 'Select things to edit them; drag systems, planets and pins to move them', key: 'v', levels: ['sector', 'system'] },
+  { id: 'select', icon: 'cursor', label: 'Select', title: 'Select things to edit them; drag systems, planets and pins to move them', key: 'v', levels: ['sector', 'system', 'planet'] },
   { id: 'system', icon: 'star', label: 'System', title: 'Add a star system: click an empty spot on the map', key: 's', levels: ['sector'] },
   { id: 'lane', icon: 'lane', label: 'Lane', title: 'Connect two systems with a warp lane: click one, then the other', key: 'l', levels: ['sector'] },
   { id: 'planet', icon: 'planet', label: 'Planet', title: 'Add a planet: click near an orbit', key: 'p', levels: ['system'] },
-  { id: 'pin', icon: 'pin', label: 'Pin', title: 'Mark a fleet, fortress, objective and more: pick an icon, then click the map', key: 'i', levels: ['sector', 'system'] },
-  { id: 'delete', icon: 'trash', label: 'Delete', title: 'Remove anything you click (Undo brings it back)', key: 'x', levels: ['sector', 'system'] },
+  { id: 'paint', icon: 'brush', label: 'Territory', title: 'Paint who holds which ground: pick a faction (or the eraser), then click or drag over hexes', key: 't', levels: ['planet'] },
+  { id: 'pin', icon: 'pin', label: 'Pin', title: 'Mark a fleet, fortress, objective and more: pick an icon, then click the map', key: 'i', levels: ['sector', 'system', 'planet'] },
+  { id: 'delete', icon: 'trash', label: 'Delete', title: 'Remove anything you click (Undo brings it back)', key: 'x', levels: ['sector', 'system', 'planet'] },
 ];
 const HINTS = {
   view: 'Tap a system for details, tap it again to go inside · drag to pan · pinch or scroll to zoom',
@@ -641,6 +724,7 @@ const HINTS = {
   system: 'Click empty space to add a star system',
   lane: 'Click two systems to connect them (remove lanes with Delete)',
   planet: 'Click near an orbit to add a planet',
+  paint: 'Pick a faction or the eraser above, then click or drag across hexes',
   pin: 'Pick an icon and faction, then click the map to place a pin',
   delete: 'Click anything to delete it (Ctrl+Z undoes)',
 };
@@ -648,7 +732,7 @@ const HINTS = {
 function renderToolbar() {
   const tb = $('#toolbar'), pal = $('#palette');
   tb.hidden = !S.edit;
-  pal.hidden = !(S.edit && S.tool === 'pin');
+  pal.hidden = !(S.edit && (S.tool === 'pin' || S.tool === 'paint'));
   if (S.edit) {
     const tools = TOOLS.filter(t => t.levels.includes(S.level));
     if (!tools.some(t => t.id === S.tool)) S.tool = 'select';
@@ -656,7 +740,13 @@ function renderToolbar() {
       + '<span class="div"></span>'
       + `<button data-act="undo" title="Undo your last change (Ctrl+Z)" ${S.undo.length ? '' : 'disabled'}>${icon('undo', 20)}<span>Undo</span></button>`
       + `<button data-act="redo" title="Redo what you just undid (Ctrl+Y)" ${S.redo.length ? '' : 'disabled'}>${icon('redo', 20)}<span>Redo</span></button>`;
-    if (S.tool === 'pin') {
+    if (S.tool === 'paint') {
+      if (S.paintFaction === null || (S.paintFaction && !faction(S.paintFaction))) S.paintFaction = D().factions[0]?.id || '';
+      pal.innerHTML = D().factions.map(f => `<button data-paint="${esc(f.id)}" class="swatch ${S.paintFaction === f.id ? 'on' : ''}" title="Paint ground held by ${esc(f.name)}" style="--c:${esc(f.color)}"><span></span></button>`).join('')
+        + `<button data-paint="" class="${S.paintFaction === '' ? 'on' : ''}" title="Eraser: clear ground back to unclaimed">${icon('trash', 18)}</button>`
+        + '<span class="div"></span>'
+        + `<button data-brush="1" class="${S.brush === 1 ? 'on' : ''}" title="Small brush: one hex">1</button><button data-brush="2" class="${S.brush === 2 ? 'on' : ''}" title="Big brush: a hex and the six around it">7</button>`;
+    } else if (S.tool === 'pin') {
       pal.innerHTML = PIN_ICONS.map(n => `<button data-pinicon="${n}" class="${S.pinIcon === n ? 'on' : ''}" title="${ICONS[n].label} pin: ${PIN_TIPS[n] || ''}">${icon(n, 20)}</button>`).join('')
         + (S.pinIcon === 'hazard'
           ? `<select id="pin-hazard" title="Which kind of hazard to place">${Object.entries(HAZARDS).map(([k, v]) => `<option value="${k}" ${k === S.pinHazard ? 'selected' : ''}>${v.label}</option>`).join('')}</select>`
@@ -665,6 +755,8 @@ function renderToolbar() {
   }
   let h = HINTS[S.edit ? S.tool : 'view'];
   if (!S.edit && !matchMedia('(pointer: coarse)').matches) h = 'Click a system for details, click it again to go inside · drag to pan · scroll to zoom';
+  if (!S.edit && S.level === 'system') h = 'Click a planet for details, then Open planet map · drag to pan · scroll to zoom';
+  if (!S.edit && S.level === 'planet') h = 'Click a hex to see its terrain · drag to pan · scroll or pinch to zoom';
   if (S.edit && S.tool === 'lane' && S.laneStart) h = `From ${sys(S.laneStart)?.name}: click the second system (Esc cancels)`;
   $('#hint').textContent = h;
   svg.dataset.tool = S.edit ? S.tool : 'view';
@@ -786,6 +878,7 @@ function panelPlanet(s, p) {
   } else {
     h += `<h2>${esc(p.name)}</h2><div class="row">${chip(p.controller)}<span class="muted">${esc(p.type || '')} world in ${esc(s.name)}</span></div>${notes(p.notes)}`;
   }
+  h += `<button class="primary block" data-openplanet="${esc(p.id)}" data-sys="${esc(s.id)}" title="See this planet's surface: terrain, cities, ruins and more">Open planet map ›</button>`;
   const bs = battlesAt(s.id, p.id);
   if (bs.length) h += `<h3>Battles here (${bs.length})</h3>${[...bs].reverse().map(battleCard).join('')}`;
   if (S.edit) h += `<button class="block" data-newbattle="${esc(s.id)}" data-planet="${esc(p.id)}" title="Log a battle fought on this planet">+ Record battle here</button><button class="danger block" data-del="planet" data-id="${esc(p.id)}" title="Remove this planet">Delete planet</button>`;
@@ -811,8 +904,41 @@ function panelLane(id) {
   return `<h2>Warp lane</h2><p>${esc(sys(a)?.name)} ↔ ${esc(sys(b)?.name)}</p>${S.edit ? `<button class="danger block" data-del="lane" data-id="${esc(id)}">Delete lane</button>` : ''}`;
 }
 
+function panelPlanetMap(p) {
+  const map = planetMap(p), sm = summary(map), s = curSys();
+  const t = `planet:${s.id}:${p.id}`;
+  const size = p.mapSize || defaultMapSize(p);
+  let h = `<h2>${esc(p.name)}</h2><div class="row">${chip(p.controller)}<span class="muted">${esc(p.type || '')} world · ${size} (${MAP_SIZES[size]}×${MAP_SIZES[size]} hexes)</span></div>`;
+  if (S.sel?.kind === 'hex') {
+    const tile = map.tiles[S.sel.r * map.n + S.sel.q];
+    const holder = (p.territory || {})[`${S.sel.q},${S.sel.r}`];
+    h += `<section class="card"><h3>Hex ${S.sel.q + 1}, ${S.sel.r + 1}</h3><div class="row"><span class="sw-mini" style="background:${TERRAIN[tile.terrain]?.color}"></span>${esc(TERRAIN[tile.terrain]?.name || tile.terrain)}${tile.feature ? ` · <strong>${esc(FEATURES[tile.feature].name)}</strong>` : ''}</div>${faction(holder) ? `<div class="row">Held by ${chip(holder)}</div>` : ''}</section>`;
+  }
+  if (S.edit) {
+    h += field('Map size', `<select data-target="${t}" data-bind="mapSize" title="How detailed the surface map is. Changing it clears painted territory.">${Object.entries(MAP_SIZES).map(([k, n]) => `<option value="${k}" ${k === size ? 'selected' : ''}>${k[0].toUpperCase() + k.slice(1)} (${n}×${n})</option>`).join('')}</select>`)
+      + '<p class="muted small">Use the <strong>Territory</strong> tool on the left to paint who holds which ground.</p>';
+  }
+  const terr = summary(map, p.territory || {});
+  if (terr.held.length) {
+    h += '<h3>Ground held</h3><div class="bar">' + terr.held.map(x => `<span style="flex:${x.count};background:${esc(fColor(x.fid))}" title="${esc(fName(x.fid))}: ${x.pct}%"></span>`).join('')
+      + `<span style="flex:${map.n * map.n - terr.held.reduce((a, x) => a + x.count, 0)};background:#2a3344"></span></div>`
+      + '<ul class="legend">' + terr.held.map(x => `<li>${chip(x.fid)}<span class="muted">${x.pct}%</span></li>`).join('') + '</ul>';
+  }
+  if (!S.edit) h += notes(p.notes);
+  h += '<h3>Terrain</h3><ul class="legend">' + sm.terrain.slice(0, 7).map(x => `<li><span class="sw-mini" style="background:${x.color}"></span>${esc(x.name)}<span class="muted">${x.pct}%</span></li>`).join('') + '</ul>';
+  const feats = [...sm.features, ...(sm.rivers ? [{ name: 'Rivers', count: sm.rivers }] : [])];
+  h += `<h3>Points of interest</h3>${feats.length ? `<ul class="legend">${feats.map(f => `<li>${f.key ? `<svg width="16" height="16"><use href="#f-${f.key}"/></svg>` : '<span class="sw-mini" style="background:#4a8fd6"></span>'}${esc(f.name)}<span class="muted">${f.count}</span></li>`).join('')}</ul>` : '<p class="muted small">Nothing notable. A quiet world.</p>'}`;
+  const pins = D().pins.filter(x => x.scope === planetScope(p.id));
+  if (pins.length) h += `<h3>Also here</h3><ul class="list">${pins.map(x => `<li><a href="#" data-pin="${esc(x.id)}">${icon(x.icon, 15)} ${esc(x.label || ICONS[x.icon]?.label)}</a>${x.faction ? chip(x.faction) : ''}</li>`).join('')}</ul>`;
+  const bs = battlesAt(s.id, p.id);
+  if (bs.length) h += `<h3>Battles here (${bs.length})</h3>${[...bs].reverse().map(battleCard).join('')}`;
+  if (S.edit) h += `<button class="block" data-newbattle="${esc(s.id)}" data-planet="${esc(p.id)}" title="Log a battle fought on this planet">+ Record battle here</button>`;
+  return h;
+}
+
 function panelInfo() {
   const s = S.sel, obj = resolveSel(s);
+  if (S.level === 'planet' && (!obj || s.kind === 'hex')) return panelPlanetMap(curPlanet());
   if (obj) {
     if (s.kind === 'system') return panelSystem(obj);
     if (s.kind === 'planet') return panelPlanet(sys(s.sys), obj);
@@ -940,7 +1066,7 @@ function addPlanet(pt) {
 }
 function addPin(pt) {
   const id = uid('pin');
-  const scope = S.level === 'sector' ? 'sector' : S.systemId;
+  const scope = S.level === 'sector' ? 'sector' : S.level === 'planet' ? planetScope(S.planetId) : S.systemId;
   const extra = S.pinIcon === 'hazard' ? { hazard: S.pinHazard, radius: DEFAULT_RADIUS[scope === 'sector' ? 'sector' : 'system'], label: HAZARDS[S.pinHazard].label } : { label: '' };
   mutate(S.pinIcon === 'hazard' ? `Add ${HAZARDS[S.pinHazard].label.toLowerCase()}` : 'Place pin', d => d.pins.push({ id, scope, x: Math.round(pt.x), y: Math.round(pt.y), icon: S.pinIcon, faction: S.pinFaction, notes: '', ...extra }));
   select({ kind: 'pin', id }, true);
@@ -957,7 +1083,8 @@ function deleteItem(kind, id) {
     mutate(`Delete system ${s.name}`, d => {
       d.systems = d.systems.filter(x => x.id !== id);
       d.lanes = d.lanes.filter(l => l[0] !== id && l[1] !== id);
-      d.pins = d.pins.filter(p => p.scope !== id);
+      const gone = new Set((d.systems.find(x => x.id === id)?.planets || []).map(p => planetScope(p.id)));
+      d.pins = d.pins.filter(p => p.scope !== id && !gone.has(p.scope));
       d.battles.forEach(b => { if (b.system === id) { b.system = ''; b.planet = ''; } });
     });
     if (S.systemId === id) goSector();
@@ -966,6 +1093,7 @@ function deleteItem(kind, id) {
     mutate('Delete planet', d => {
       const ss = d.systems.find(x => x.id === owner.id);
       ss.planets = ss.planets.filter(p => p.id !== id);
+      d.pins = d.pins.filter(p => p.scope !== planetScope(id));
       d.battles.forEach(b => { if (b.planet === id) b.planet = ''; });
     });
   } else if (kind === 'pin') {
@@ -1271,6 +1399,9 @@ svg.addEventListener('pointerdown', e => {
   const t = e.target.closest('[data-kind]');
   drag = { sx: e.clientX, sy: e.clientY, vb0: { ...S.vb }, target: t, moved: false, snap: false };
   drag.mode = S.edit && S.tool === 'select' && t && ['system', 'pin', 'planet'].includes(t.dataset.kind) ? 'move' : 'pan';
+  if (S.edit && S.tool === 'paint' && S.level === 'planet') {
+    drag.mode = 'paint'; snapshot(); drag.snap = true; drag.painted = paintAt(toSvg(e));
+  }
   svg.setPointerCapture(e.pointerId);
 });
 
@@ -1287,6 +1418,7 @@ svg.addEventListener('pointermove', e => {
     return;
   }
   if (!drag) return;
+  if (drag.mode === 'paint') { if (paintAt(toSvg(e))) drag.painted = true; return; }
   const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
   if (!drag.moved && Math.hypot(dx, dy) < 6) return;
   drag.moved = true;
@@ -1325,6 +1457,11 @@ function endPointer(e) {
   const d = drag;
   drag = null;
   svg.classList.remove('panning');
+  if (d.mode === 'paint') {
+    if (d.painted) { S.changes.push(`Paint territory on ${curPlanet()?.name}`); setDirty(true); renderToolbar(); renderPanel(); }
+    else S.undo.pop();
+    return;
+  }
   if (e.type === 'pointercancel') return;
   if (d.moved) {
     if (d.mode === 'move') {
@@ -1342,7 +1479,25 @@ function endPointer(e) {
 svg.addEventListener('pointerup', endPointer);
 svg.addEventListener('pointercancel', endPointer);
 
+let paintRaf = 0;
+function paintAt(pt) {
+  const p = curPlanet();
+  if (!p) return false;
+  const n = planetMap(p).n;
+  const hx = hexAt(pt.x, pt.y, n);
+  if (!hx) return false;
+  p.territory ||= {};
+  let changed = false;
+  for (const [q, r] of brushHexes(hx.q, hx.r, n, S.brush)) {
+    const key = `${q},${r}`;
+    if (S.paintFaction) { if (p.territory[key] !== S.paintFaction) { p.territory[key] = S.paintFaction; changed = true; } }
+    else if (key in p.territory) { delete p.territory[key]; changed = true; }
+  }
+  if (changed && !paintRaf) paintRaf = requestAnimationFrame(() => { paintRaf = 0; renderMap(true); });
+  return changed;
+}
 let lastClick = { id: null, time: 0 };
+let lastPlanetClick = { id: null, time: 0 };
 function handleClick(t, pt) {
   const kind = t?.dataset.kind, id = t?.dataset.id;
   // Clicking a system that's already selected (or double-clicking it) opens it.
@@ -1351,6 +1506,9 @@ function handleClick(t, pt) {
   const again = kind === 'system' && (quick || (!S.edit && S.sel?.kind === 'system' && S.sel.id === id));
   lastClick = { id: kind === 'system' ? id : null, time: now };
   if (again && S.level === 'sector' && (!S.edit || S.tool === 'select')) return goSystem(id);
+  const againPlanet = kind === 'planet' && lastPlanetClick.id === id && now - lastPlanetClick.time < 450;
+  lastPlanetClick = { id: kind === 'planet' ? id : null, time: now };
+  if (againPlanet && S.level === 'system' && (!S.edit || S.tool === 'select')) return goPlanet(S.systemId, id);
   if (S.edit) {
     switch (S.tool) {
       case 'system': if (!t && S.level === 'sector') return addSystem(pt); break;
@@ -1364,6 +1522,10 @@ function handleClick(t, pt) {
         S.laneStart = null; renderMap(); renderToolbar();
         return;
     }
+  }
+  if (!t && S.level === 'planet') {
+    const hx = hexAt(pt.x, pt.y, planetMap(curPlanet()).n);
+    return select(hx ? { kind: 'hex', q: hx.q, r: hx.r } : null);
   }
   if (!t) return select(null);
   select({ kind, id, sys: S.systemId });
@@ -1392,12 +1554,19 @@ $('#toolbar').addEventListener('click', e => {
 $('#palette').addEventListener('click', e => {
   const b = e.target.closest('[data-pinicon]');
   if (b) { S.pinIcon = b.dataset.pinicon; renderToolbar(); }
+  const pb = e.target.closest('[data-paint]');
+  if (pb) { S.paintFaction = pb.dataset.paint; renderToolbar(); }
+  const bb = e.target.closest('[data-brush]');
+  if (bb) { S.brush = Number(bb.dataset.brush); renderToolbar(); }
 });
 $('#palette').addEventListener('change', e => {
   if (e.target.id === 'pin-faction') S.pinFaction = e.target.value;
   if (e.target.id === 'pin-hazard') S.pinHazard = e.target.value;
 });
-$('#crumbs').addEventListener('click', e => { if (e.target.closest('[data-go="sector"]')) goSector(); });
+$('#crumbs').addEventListener('click', e => {
+  if (e.target.closest('[data-go="sector"]')) goSector();
+  if (e.target.closest('[data-go="system"]')) goSystem(S.systemId);
+});
 $('#campaign').addEventListener('change', e => openCampaign(e.target.value));
 $('#btn-edit').addEventListener('click', () => (S.edit ? exitEdit() : enterEdit()));
 $('#btn-save').addEventListener('click', () => save());
@@ -1469,6 +1638,12 @@ panel.addEventListener('change', e => {
   }
   if (!el.dataset.bind) return;
   const t = el.dataset.target, key = el.dataset.bind;
+  if (key === 'mapSize') {
+    const pl = targetObj(D(), t);
+    if (pl?.territory && Object.keys(pl.territory).length && !confirm('Changing the map size clears the territory painted on this planet. Continue?')) { renderPanel(); return; }
+    mutate(`Resize ${pl.name} map`, d => { const o = targetObj(d, t); o.mapSize = el.value; delete o.territory; });
+    S.sel = null; fit(); return;
+  }
   const val = el.dataset.type === 'number' ? Number(el.value) : el.value;
   const structural = key === 'controller' || key === 'color';
   mutate(`Edit ${objName(t)}`, d => {
@@ -1479,7 +1654,8 @@ panel.addEventListener('change', e => {
       if (!o.label || defaults.includes(o.label)) o.label = HAZARDS[val].label;
     }
     o[key] = val;
-  }, { panel: structural || key === 'hazard' || key === 'icon' });
+  }, { panel: structural || key === 'hazard' || key === 'icon' || key === 'mapSize' || key === 'type' });
+  if (key === 'mapSize') { S.sel = null; fit(); }
 });
 panel.addEventListener('input', e => {
   const el = e.target;
@@ -1499,6 +1675,8 @@ panel.addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
   if (b.dataset.open) goSystem(b.dataset.open);
+  else if (b.dataset.openplanet) goPlanet(b.dataset.sys, b.dataset.openplanet);
+
   else if (b.dataset.del) deleteItem(b.dataset.del, b.dataset.id);
   else if (b.dataset.newbattle !== undefined) newBattle(b.dataset.newbattle, b.dataset.planet || '');
   else if (b.dataset.battleCancel !== undefined) { S.battleDraft = null; renderPanel(); }
@@ -1541,7 +1719,11 @@ window.addEventListener('resize', applyVB);
   }
   await loadCampaign(slug);
   const hash = decodeURIComponent(location.hash.slice(1));
-  if (hash && sys(hash)) { S.level = 'system'; S.systemId = hash; }
+  const [hs, hp] = hash.split('/');
+  if (hs && sys(hs)) {
+    S.level = 'system'; S.systemId = hs;
+    if (hp && sys(hs).planets.some(p => p.id === hp)) { S.level = 'planet'; S.planetId = hp; }
+  }
   render();
   fit();
 })();

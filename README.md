@@ -10,6 +10,7 @@ Anyone with the link can view. Only invited players can edit.
 
 - **Sector map:** star systems glow in the colour of the faction that holds them. A ring split into several colours means the system is **contested** (its planets are held by different factions).
 - **System maps:** tap a system, then tap it again (or press **Open system map**) to see its planets on their orbits, each ringed in its owner's colour.
+- **Planet maps:** select a planet and press **Open planet map** (or double-click it) to see its surface as an inked hex chart: terrain, rivers, cities, ruins and more, shaped by the planet's type and how close it orbits its star. Every planet's terrain is unique and fixed. Editors set the map size (small 16×16, medium 32×32, large 64×64) and use the **Territory** tool to paint which faction holds which ground.
 - **Pins:** fleets, fortresses, objectives, relics, portals and notes, coloured by faction.
 - **Hazards:** warp storms, ion storms, asteroid fields and gravity rifts, drawn as animated areas. Place one with the Pin tool, pick the hazard icon and its type, then set its size in the panel.
 - **Info tab:** who's leading, the latest battles and what changed hands, territory and the scoreboard.
