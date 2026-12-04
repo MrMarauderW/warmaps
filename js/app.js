@@ -5,7 +5,7 @@ import { THEMES, themeIds, theme, themeId, setTheme } from './themes.js';
 import { flairSVG, PROFILE_RACE } from './flair.js';
 import { RACES, raceById, emblem } from './races.js';
 import { merge3 } from './merge.js';
-import { MAP_SIZES, TERRAIN, FEATURES, generatePlanet, planetSVG, mapDefs, mapBounds, hexAt, hexCenter, summary, brushHexes } from './planetgen.js';
+import { MAP_SIZES, TERRAIN, FEATURES, generatePlanet, planetSVG, mapDefs, mapBounds, hexAt, hexCenter, summary, brushHexes, neighbours } from './planetgen.js';
 import { HAZARDS, DEFAULT_RADIUS, hazardType, hazardDefs, hazardSVG } from './hazards.js';
 
 /* ---------- helpers ---------- */
@@ -96,11 +96,36 @@ const archived = () => entry()?.status === 'archived';
 function normalize(d) {
   d = d && typeof d === 'object' ? d : {};
   d.meta = Object.assign({ name: 'Untitled campaign', subtitle: '' }, d.meta);
-  for (const k of ['factions', 'systems', 'lanes', 'pins', 'battles']) if (!Array.isArray(d[k])) d[k] = [];
+  for (const k of ['factions', 'systems', 'lanes', 'pins', 'battles', 'log']) if (!Array.isArray(d[k])) d[k] = [];
   d.systems.forEach(s => { if (!Array.isArray(s.planets)) s.planets = []; });
   d.battles.forEach(b => { if (!('players' in b)) b.players = ''; });
+  syncOwnership(d);
   d.version = DATA_VERSION;
   return d;
+}
+
+// A system belongs to a faction only when it holds every planet in it.
+// Systems without planets keep whatever owner was set by hand.
+function systemOwnerFrom(s) {
+  if (!s.planets.length) return s.controller || '';
+  const first = s.planets[0].controller || '';
+  return first && s.planets.every(p => p.controller === first) ? first : '';
+}
+function syncOwnership(d, logIt = false) {
+  for (const s of d.systems) {
+    const now = systemOwnerFrom(s);
+    if ((s.controller || '') !== now) {
+      if (logIt) {
+        const fnm = id => d.factions.find(f => f.id === id)?.name || 'no one';
+        addLog(d, now ? `${s.name} is now held by ${fnm(now)} (all its planets)` : `${s.name} is no longer held by ${fnm(s.controller)}`);
+      }
+      s.controller = now;
+    }
+  }
+}
+function addLog(d, text) {
+  d.log.push({ at: new Date().toISOString(), by: me?.login || '', text });
+  if (d.log.length > 300) d.log.splice(0, d.log.length - 300);
 }
 
 /* ---------- ownership & stats ---------- */
@@ -130,13 +155,6 @@ function stats() {
   });
   return st;
 }
-function ranking() {
-  const st = stats();
-  return [...D().factions].sort((a, b) => {
-    const A = st[a.id], B = st[b.id];
-    return (B.systems - A.systems) || (B.planets - A.planets) || (B.wins - A.wins) || (A.losses - B.losses);
-  }).map(f => ({ f, s: st[f.id] }));
-}
 
 /* ---------- mutations / undo ---------- */
 function snapshot() {
@@ -147,6 +165,7 @@ function snapshot() {
 function mutate(label, fn, { panel = true } = {}) {
   snapshot();
   fn(D());
+  syncOwnership(D(), true);
   S.changes.push(label);
   setDirty(true);
   renderTop(); renderMap(); renderToolbar();
@@ -319,7 +338,15 @@ async function save() {
     S.base = JSON.stringify(D()); S.baseIndex = JSON.stringify(S.index);
     S.changes = [];
     setDirty(false);
-    toast('Saved. Viewers see it within about 5 minutes.');
+    const cf = S.lastConflicts || [];
+    S.lastConflicts = [];
+    if (cf.length) {
+      const dlg = $('#dlg');
+      dlg.innerHTML = `<form method="dialog"><h2>Saved, and merged with someone else's changes</h2><p>Someone saved while you were editing. Both sets of changes were combined. These details were changed by both of you, and <strong>your version was kept</strong>:</p><ul class="changelog">${cf.map(c => `<li>${esc(c)}</li>`).join('')}</ul><p class="muted small">If that's wrong, fix it and save again.</p><div class="row"><button value="ok" class="primary">OK</button></div></form>`;
+      dlg.showModal();
+    } else if (S.merged) toast('Saved. Someone else saved meanwhile; both sets of changes were combined.');
+    else toast('Saved. Viewers see it within about 5 minutes.');
+    S.merged = false;
   } catch (e) {
     if (e.status === 401 || e.status === 403) toast('GitHub refused the save. Your login may have expired or lacks write access. Log in again.');
     else toast(`Save failed: ${e.message}`);
@@ -335,15 +362,27 @@ async function mergeWithLatest() {
   const theirsIndex = (head && await gh.apiGet(token, loc, 'campaigns.json', head)) || [];
   const conflicts = [];
   const merged = normalize(merge3(JSON.parse(S.base), D(), theirs, '', conflicts));
+  S.merged = true;
   const mergedIndex = merge3(JSON.parse(S.baseIndex || '[]'), S.index, theirsIndex, '', []);
   S.data = merged; S.index = mergedIndex; S.head = head; S.needsBranch = !head;
   S.indexDirty = true;
   S.base = JSON.stringify(theirs); S.baseIndex = JSON.stringify(theirsIndex);
   if (S.sel && !resolveSel(S.sel)) S.sel = null;
   render();
-  toast(conflicts.length
-    ? `Someone saved while you were editing. Both sets of changes were merged; ${conflicts.length} detail(s) you both changed kept your version.`
-    : 'Someone saved while you were editing. Both sets of changes were merged.');
+  S.lastConflicts = (S.lastConflicts || []).concat(conflicts.map(describeConflict));
+}
+function describeConflict(path) {
+  const parts = path.split('.').filter(Boolean);
+  const names = [];
+  let node = D();
+  for (const p of parts) {
+    if (Array.isArray(node)) node = node.find(x => x.id === p);
+    else node = node?.[p];
+    if (node && typeof node === 'object' && (node.name || node.title || node.label)) names.push(node.name || node.title || node.label);
+  }
+  const field = parts[parts.length - 1];
+  const label = { controller: 'owner', name: 'name', notes: 'notes', title: 'title', winner: 'result', label: 'label' }[field] || field;
+  return `${names.join(' › ') || 'campaign'}: ${label}`;
 }
 
 function exportJson() {
@@ -378,7 +417,8 @@ function fit() {
     box = { x: b.x - m, y: b.y - m * 2, w: b.w + m * 2, h: b.h + m * 3 };
   } else if (S.level === 'planet') {
     const b = mapBounds(planetMap(curPlanet()).n);
-    box = { x: -24, y: -44, w: b.w + 48, h: b.h + 68 };
+    const u = Math.max(b.w, b.h) / 100;
+    box = { x: -14 - u * 3, y: -14 - u * 5, w: b.w + 28 + u * 6, h: b.h + 28 + u * 12 };
   } else {
     const b = systemBox(curSys()), m = Math.max(b.w, b.h) * 0.04;
     box = { x: b.x - m, y: b.y - m * 2, w: b.w + m * 2, h: b.h + m * 3 };
@@ -651,7 +691,7 @@ function pinSVG(p) {
   const sel = S.sel?.kind === 'pin' && S.sel.id === p.id ? ' sel' : '';
   return `<g class="pin${sel}" data-kind="pin" data-id="${esc(p.id)}" transform="translate(${p.x} ${p.y}) scale(${s})" style="color:${esc(/^#[0-9a-f]{6}$/i.test(c) ? mix(c, ...theme().chart.pinIconMix) : c)}"><title>${esc(p.label || ICONS[p.icon]?.label || 'Pin')}: ${S.edit ? TIPS.editPin : TIPS.viewPin}</title>
     <circle class="hit" r="${Math.max(20, 22 * S.k / s)}"/>
-    <circle class="pinbg" r="14"/>
+    <circle class="pinbg" r="14"${faction(p.faction) ? ` style="stroke:${esc(fColor(p.faction))}"` : ''}/>
     <g transform="translate(-9 -9) scale(.75)" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${iconD(p.icon)}"/></g>
     ${p.label ? `<text class="pinlabel" y="30" style="fill:${esc(c)}">${esc(p.label)}</text>` : ''}
   </g>`;
@@ -845,7 +885,7 @@ function renderToolbar() {
       pal.innerHTML = D().factions.map(f => `<button data-paint="${esc(f.id)}" class="swatch ${S.paintFaction === f.id ? 'on' : ''}" title="Paint ground held by ${esc(f.name)}" style="--c:${esc(f.color)}"><span></span></button>`).join('')
         + `<button data-paint="" class="${S.paintFaction === '' ? 'on' : ''}" title="Eraser: clear ground back to unclaimed">${icon('trash', 18)}</button>`
         + '<span class="div"></span>'
-        + `<button data-brush="1" class="${S.brush === 1 ? 'on' : ''}" title="Small brush: one hex">1</button><button data-brush="2" class="${S.brush === 2 ? 'on' : ''}" title="Big brush: a hex and the six around it">7</button>`;
+        + `<button data-brush="1" class="txt ${S.brush === 1 ? 'on' : ''}" title="Paint one hex at a time">1 hex</button><button data-brush="2" class="txt ${S.brush === 2 ? 'on' : ''}" title="Paint a hex and the six around it">7 hexes</button><button data-brush="fill" class="txt ${S.brush === 'fill' ? 'on' : ''}" title="Fill a whole area: every connected hex of the same terrain with the same owner">Fill area</button>`;
     } else if (S.tool === 'pin') {
       pal.innerHTML = PIN_ICONS.map(n => `<button data-pinicon="${n}" class="${S.pinIcon === n ? 'on' : ''}" title="${ICONS[n].label} pin: ${PIN_TIPS[n] || ''}">${icon(n, 20)}</button>`).join('')
         + (S.pinIcon === 'hazard'
@@ -891,7 +931,7 @@ function battleCard(b) {
     <header><h4>${esc(b.title || 'Untitled battle')}</h4>${result}</header>
     <div class="vs">${chip(b.attacker)}<span>vs</span>${chip(b.defender)}</div>
     ${change}
-    <div class="meta">${b.date ? `${esc(b.date)} · ` : ''}${s ? `<a href="#" data-goto="${esc(b.system)}" data-planet="${esc(b.planet || '')}">${where(b.system, b.planet)}</a>` : where(b.system, b.planet)}${b.players ? ` · ${esc(b.players)}` : ''}${b.recordedBy ? ` · recorded by ${esc(b.recordedBy)}` : ''}</div>
+    <div class="meta">${b.date ? `${esc(b.date)} · ` : ''}${s ? `<a href="#" data-goto="${esc(b.system)}" data-planet="${esc(b.planet || '')}">${where(b.system, b.planet)}</a>` : where(b.system, b.planet)}${b.players ? ` · ${esc(b.players)}` : ''}${b.recordedBy ? ` · recorded by ${esc(b.recordedBy)}` : ''}${b.editedBy ? ` · edited by ${esc(b.editedBy)}` : ''}</div>
     ${notes(b.notes)}
     ${S.edit ? `<div class="row"><button data-battle-edit="${esc(b.id)}" title="Change this battle's details">Edit</button><button class="danger" data-battle-del="${esc(b.id)}" title="Remove this battle from the log (owners stay as they are)">Delete</button></div>` : ''}
   </article>`;
@@ -906,14 +946,14 @@ function latestCard() {
   const lines = recent.map(b => {
     const res = !b.winner ? 'no result yet' : b.winner === 'draw' ? `${esc(fName(b.attacker))} and ${esc(fName(b.defender))} drew`
       : `<strong style="color:${esc(fColor(b[b.winner]))}">${esc(fName(b[b.winner]))}</strong> beat ${esc(fName(b[b.winner === 'attacker' ? 'defender' : 'attacker']))}`;
-    const ch = b.change ? ` <span class="muted">· ${esc(b.change.name)} now ${esc(fName(b.change.to))}</span>` : (b.winner ? ' <span class="muted">· nothing changed hands</span>' : '');
+    const ch = b.change ? ` <span class="muted">· ${esc(b.change.name)} now ${esc(fName(b.change.to))}</span>` : (b.noChange && b.winner ? ' <span class="muted">· nothing changed hands</span>' : '');
     return `<li><a href="#" data-goto="${esc(b.system)}" data-planet="${esc(b.planet || '')}">${where(b.system, b.planet)}</a>: ${res}${ch}</li>`;
   }).join('');
   return `<section class="card summary"><h3>Latest battles</h3><ul>${lines}</ul></section>`;
 }
 
 function panelOverview() {
-  const m = D().meta, rank = ranking();
+  const m = D().meta, st = stats(), rank = D().factions.map(f => ({ f, s: st[f.id] }));
   const total = Math.max(1, D().systems.length);
   let h = '';
   if (S.edit) {
@@ -921,19 +961,22 @@ function panelOverview() {
   } else {
     h += `<h2>${esc(m.name)}</h2>${m.subtitle ? `<p class="muted">${esc(m.subtitle)}</p>` : ''}`;
   }
-  if (rank.length && (rank[0].s.systems || rank[0].s.wins)) {
-    const top = rank[0], second = rank[1];
-    const tied = second && second.s.systems === top.s.systems && second.s.planets === top.s.planets && second.s.wins === top.s.wins;
-    h += `<p class="headline">${tied ? `Dead heat: ${chip(top.f.id)} and ${chip(second.f.id)}` : `${chip(top.f.id)} lead with ${top.s.systems} system${top.s.systems === 1 ? '' : 's'} and ${top.s.planets} planet${top.s.planets === 1 ? '' : 's'}`}</p>`;
-  }
   h += latestCard();
   h += '<h3>Territory</h3><div class="bar">' + rank.map(({ f, s }) => `<span style="flex:${s.systems};background:${esc(f.color)}" title="${esc(f.name)}: ${s.systems}"></span>`).join('')
     + `<span style="flex:${total - rank.reduce((a, x) => a + x.s.systems, 0)};background:#2a3344"></span></div>`;
-  h += '<table class="score"><thead><tr><th>#</th><th>Faction</th><th title="Systems">Sys</th><th title="Planets">Pla</th><th title="Wins">W</th><th title="Losses">L</th></tr></thead><tbody>'
-    + rank.map(({ f, s }, i) => `<tr><td class="muted">${i + 1}</td><td>${chip(f.id)}</td><td>${s.systems}</td><td>${s.planets}</td><td>${s.wins}</td><td>${s.losses}</td></tr>`).join('')
+  h += '<table class="score"><thead><tr><th>Faction</th><th title="Systems">Sys</th><th title="Planets">Pla</th><th title="Wins">W</th><th title="Losses">L</th></tr></thead><tbody>'
+    + rank.map(({ f, s }) => `<tr><td>${chip(f.id)}</td><td>${s.systems}</td><td>${s.planets}</td><td>${s.wins}</td><td>${s.losses}</td></tr>`).join('')
     + '</tbody></table>';
+  h += changeLogCard(6);
   if (!D().systems.length) h += `<p class="muted">This campaign has no map yet.${S.edit ? ' Use the System tool to place the first star system.' : ''}</p>`;
   return h;
+}
+
+function changeLogCard(limit) {
+  const log = D().log;
+  if (!log.length) return '';
+  const items = [...log].reverse().slice(0, limit);
+  return `<h3>Recent changes</h3><ul class="changelog">${items.map(e => `<li><span>${esc(e.text)}</span><span class="muted small">${esc((e.at || '').slice(0, 10))}${e.by ? ` · ${esc(e.by)}` : ''}</span></li>`).join('')}</ul>${log.length > limit ? `<button class="block" data-fulllog>Show all ${log.length} changes</button>` : ''}`;
 }
 
 function ownershipLine(s) {
@@ -946,7 +989,9 @@ function panelSystem(s) {
   const t = `system:${s.id}`;
   let h = '';
   if (S.edit) {
-    h += `<h2>Star system</h2>${field('Name', inp(t, 'name', s.name))}${field('Controlled by', sel(t, 'controller', factionOptions(s.controller)))}`
+    h += `<h2>Star system</h2>${field('Name', inp(t, 'name', s.name))}${s.planets.length
+      ? `<div class="field"><span>Held by</span><div class="row">${chip(s.controller)}<span class="muted small">whoever holds all its planets</span></div></div>`
+      : field('Controlled by', sel(t, 'controller', factionOptions(s.controller)))}`
       + field('Star colour', `<input type="color" data-target="${t}" data-bind="star" value="${esc(s.star || '#ffd27a')}" title="Colour of the star at the centre">`)
       + field('Notes / lore', area(t, 'notes', s.notes));
   } else {
@@ -988,7 +1033,9 @@ function panelPlanet(s, p) {
 function panelPin(p) {
   const t = `pin:${p.id}`;
   const near = p.scope === 'sector' && D().systems.length ? D().systems.reduce((a, s) => (Math.hypot(s.x - p.x, s.y - p.y) < Math.hypot(a.x - p.x, a.y - p.y) ? s : a)) : null;
-  const locName = p.scope === 'sector' ? (near ? `In open space near ${esc(near.name)}` : 'In open space') : `In the ${esc(sys(p.scope)?.name || '?')} system`;
+  const pl = String(p.scope).startsWith('planet:') ? D().systems.flatMap(x => x.planets.map(q => ({ q, x }))).find(o => o.q.id === p.scope.slice(7)) : null;
+  const locName = p.scope === 'sector' ? (near ? `In open space near ${esc(near.name)}` : 'In open space')
+    : pl ? `On ${esc(pl.q.name)}, in the ${esc(pl.x.name)} system` : `In the ${esc(sys(p.scope)?.name || '?')} system`;
   const hz = p.icon === 'hazard' ? HAZARDS[hazardType(p)] : null;
   if (!S.edit) return `<h2>${icon(p.icon, 20)} ${esc(p.label || hz?.label || ICONS[p.icon]?.label || 'Pin')}</h2><div class="row">${p.faction ? chip(p.faction) : ''}<span class="muted">${esc(hz ? `${hz.label}: ${hz.tip}` : ICONS[p.icon]?.label || '')} · ${locName}</span></div>${notes(p.notes) || '<p class="muted small">No notes.</p>'}`;
   return `<h2>Pin</h2><p class="muted small">${locName}</p>${field('Label', inp(t, 'label', p.label))}${field('Faction', sel(t, 'faction', factionOptions(p.faction, 'No faction')))}`
@@ -1051,6 +1098,7 @@ function controlTarget(b) {
   const s = sys(b.system);
   if (!s) return null;
   if (b.planet) { const p = s.planets.find(x => x.id === b.planet); return p ? { obj: p, name: p.name } : null; }
+  if (s.planets.length) return null; // a system with planets changes hands planet by planet
   return { obj: s, name: s.name };
 }
 function battlePreview(b) {
@@ -1058,7 +1106,7 @@ function battlePreview(b) {
   if (!b.winner) return '<p class="preview warn">Pick the result to see what changes hands.</p>';
   if (b.winner === 'draw') return '<p class="preview muted">Draw: control won\'t change.</p>';
   const t = controlTarget(b);
-  if (!t) return '<p class="preview muted">No location picked: control won\'t change.</p>';
+  if (!t) return sys(b.system)?.planets.length ? '<p class="preview muted">A battle in space doesn\'t take planets. Pick the planet to change who holds it.</p>' : '<p class="preview muted">No location picked: control won\'t change.</p>';
   const to = b[b.winner], from = t.obj.controller || '';
   if (to === from) return `<p class="preview muted">${esc(t.name)} stays ${esc(fName(to))}.</p>`;
   const outsider = from && from !== b.attacker && from !== b.defender;
@@ -1080,6 +1128,7 @@ function battleForm() {
     ${field('Result', `<select name="winner"><option value="" ${!b.winner ? 'selected' : ''}>— choose the result —</option><option value="attacker" ${b.winner === 'attacker' ? 'selected' : ''}>${esc(fName(b.attacker))} (attacker) won</option><option value="defender" ${b.winner === 'defender' ? 'selected' : ''}>${esc(fName(b.defender))} (defender) won</option><option value="draw" ${b.winner === 'draw' ? 'selected' : ''}>Draw</option></select>`)}
     <label class="check" title="Untick if the battle didn't change who holds the place"><input type="checkbox" name="transfer" ${b.transfer ? 'checked' : ''}> Winner takes control of the ${b.planet ? 'planet' : 'system'}</label>
     ${battlePreview(b)}
+    ${b.planet ? `<label class="check" title="After saving, open the planet map with the Territory tool ready in the winner's colour"><input type="checkbox" name="paintAfter" ${b.paintAfter ? 'checked' : ''}> Then paint the captured ground on the planet map</label>` : ''}
     ${field('Players (optional)', `<input name="players" value="${esc(b.players)}" placeholder="e.g. Dragos vs Andrei">`)}
     ${field('Notes', `<textarea name="notes" rows="3">${esc(b.notes)}</textarea>`)}
     <div class="row"><button type="submit" class="primary" title="Add the battle to the log (press Save at the top to publish)">Save battle</button><button type="button" data-battle-cancel title="Close the form without adding the battle">Cancel</button></div>
@@ -1178,6 +1227,7 @@ function deleteItem(kind, id) {
     const s = sys(id);
     if (s.planets.length && !confirm(`Delete ${s.name} and its ${s.planets.length} planet(s)?`)) return;
     mutate(`Delete system ${s.name}`, d => {
+      addLog(d, `System ${s.name} deleted`);
       d.systems = d.systems.filter(x => x.id !== id);
       d.lanes = d.lanes.filter(l => l[0] !== id && l[1] !== id);
       const gone = new Set((d.systems.find(x => x.id === id)?.planets || []).map(p => planetScope(p.id)));
@@ -1201,6 +1251,7 @@ function deleteItem(kind, id) {
     const f = faction(id);
     if (!confirm(`Delete faction ${f.name}? Its systems, planets and pins become unclaimed.`)) return;
     mutate(`Delete faction ${f.name}`, d => {
+      addLog(d, `Faction ${f.name} removed`);
       d.factions = d.factions.filter(x => x.id !== id);
       d.systems.forEach(s => { if (s.controller === id) s.controller = ''; s.planets.forEach(p => { if (p.controller === id) p.controller = ''; }); });
       d.pins.forEach(p => { if (p.faction === id) p.faction = ''; });
@@ -1230,7 +1281,7 @@ function readBattleForm(form) {
     title: f.get('title') || '', date: f.get('date') || '',
     system: f.get('system') || '', planet: f.get('planet') || '',
     attacker: f.get('attacker') || '', defender: f.get('defender') || '', winner: f.get('winner') || '',
-    transfer: f.get('transfer') === 'on', players: f.get('players') || '', notes: f.get('notes') || '',
+    transfer: f.get('transfer') === 'on', paintAfter: f.get('paintAfter') === 'on', players: f.get('players') || '', notes: f.get('notes') || '',
   });
 }
 
@@ -1245,23 +1296,41 @@ function saveBattle(form) {
     system: b.system, planet: b.planet, attacker: b.attacker, defender: b.defender, winner: b.winner,
     players: b.players.trim(), notes: b.notes, recordedBy: b.recordedBy || me?.login || '',
   };
-  if (b.change) rec.change = b.change;
+  const old = b._new ? null : D().battles.find(x => x.id === b.id);
+  // Keep the original "what changed hands" only if the result and place are unchanged.
+  if (old?.change && old.winner === rec.winner && old.system === rec.system && old.planet === rec.planet && old[old.winner] === rec[rec.winner]) rec.change = old.change;
+  if (old?.date && !rec.date) rec.date = old.date;
+  if (!b._new) { rec.editedBy = me?.login || ''; rec.recordedBy = old?.recordedBy || ''; }
+  const paintAfter = b.paintAfter && rec.planet && rec.winner !== 'draw';
   mutate(`${b._new ? 'Record' : 'Edit'} battle: ${rec.title}`, d => {
     if (b.transfer && rec.winner !== 'draw') {
       const s = d.systems.find(x => x.id === rec.system);
-      const target = rec.planet ? s?.planets.find(p => p.id === rec.planet) : s;
+      const target = rec.planet ? s?.planets.find(p => p.id === rec.planet) : (s && !s.planets.length ? s : null);
       const to = rec[rec.winner];
       if (target && (target.controller || '') !== to) {
         rec.change = { kind: rec.planet ? 'planet' : 'system', id: target.id, name: target.name, from: target.controller || '', to };
         target.controller = to;
       }
     }
+    if (!rec.change) rec.noChange = true; else delete rec.noChange;
     const i = d.battles.findIndex(x => x.id === rec.id);
-    if (i >= 0) d.battles[i] = rec; else d.battles.push(rec);
+    if (i >= 0) {
+      const o = d.battles[i], res = x => (x.winner === 'draw' ? 'draw' : `${fName(x[x.winner])} won`);
+      if (res(o) !== res(rec)) addLog(d, `Battle "${rec.title}" edited: result changed from ${res(o)} to ${res(rec)}${o.change && !rec.change ? `. ${o.change.name} kept its current owner` : ''}`);
+      else addLog(d, `Battle "${rec.title}" edited`);
+      d.battles[i] = rec;
+    } else d.battles.push(rec);
   });
   S.battleDraft = null;
   renderPanel();
-  toast(rec.change && b.transfer ? `${rec.change.name} is now ${fName(rec.change.to)}. Press Save to publish.` : 'Battle recorded. Press Save to publish.');
+  if (paintAfter) {
+    goPlanet(rec.system, rec.planet);
+    S.tool = 'paint'; S.paintFaction = rec[rec.winner]; S.brush = 'fill'; S.tab = 'info'; renderPanel();
+    renderToolbar(); renderMap();
+    toast(`Now paint the ground ${fName(rec[rec.winner])} took: click an area to fill it, or switch to a brush. Then Save.`);
+    return;
+  }
+  toast(rec.change && b.transfer ? `${rec.change.name} is now ${fName(rec.change.to)}. Press Save to publish.` : 'Battle saved. Press Save to publish.');
 }
 
 function newBattle(sysId = '', planetId = '') {
@@ -1515,7 +1584,7 @@ svg.addEventListener('pointermove', e => {
     return;
   }
   if (!drag) return;
-  if (drag.mode === 'paint') { if (paintAt(toSvg(e))) drag.painted = true; return; }
+  if (drag.mode === 'paint') { if (S.brush !== 'fill' && paintAt(toSvg(e))) drag.painted = true; return; }
   const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
   if (!drag.moved && Math.hypot(dx, dy) < 6) return;
   drag.moved = true;
@@ -1555,7 +1624,11 @@ function endPointer(e) {
   drag = null;
   svg.classList.remove('panning');
   if (d.mode === 'paint') {
-    if (d.painted) { S.changes.push(`Paint territory on ${curPlanet()?.name}`); setDirty(true); renderToolbar(); renderPanel(); }
+    if (d.painted) {
+      S.changes.push(`Paint territory on ${curPlanet()?.name}`);
+      addLog(D(), S.paintFaction ? `Ground on ${curPlanet()?.name} painted for ${fName(S.paintFaction)}` : `Ground on ${curPlanet()?.name} cleared`);
+      setDirty(true); renderToolbar(); renderPanel();
+    }
     else S.undo.pop();
     return;
   }
@@ -1585,7 +1658,24 @@ function paintAt(pt) {
   if (!hx) return false;
   p.territory ||= {};
   let changed = false;
-  for (const [q, r] of brushHexes(hx.q, hx.r, n, S.brush)) {
+  let cells;
+  if (S.brush === 'fill') {
+    // Flood fill: connected hexes with the same terrain and the same current owner (max 600).
+    const map = planetMap(p), terr = p.territory;
+    const at = (q, r) => map.tiles[r * n + q];
+    const t0 = at(hx.q, hx.r).terrain, o0 = terr[`${hx.q},${hx.r}`] || '';
+    const seen = new Set([`${hx.q},${hx.r}`]), queue = [[hx.q, hx.r]];
+    cells = [];
+    while (queue.length && cells.length < 600) {
+      const [q, r] = queue.shift();
+      cells.push([q, r]);
+      for (const [a, c] of neighbours(q, r, n)) {
+        const k = `${a},${c}`;
+        if (!seen.has(k) && at(a, c).terrain === t0 && (terr[k] || '') === o0) { seen.add(k); queue.push([a, c]); }
+      }
+    }
+  } else cells = brushHexes(hx.q, hx.r, n, S.brush);
+  for (const [q, r] of cells) {
     const key = `${q},${r}`;
     if (S.paintFaction) { if (p.territory[key] !== S.paintFaction) { p.territory[key] = S.paintFaction; changed = true; } }
     else if (key in p.territory) { delete p.territory[key]; changed = true; }
@@ -1654,7 +1744,7 @@ $('#palette').addEventListener('click', e => {
   const pb = e.target.closest('[data-paint]');
   if (pb) { S.paintFaction = pb.dataset.paint; renderToolbar(); }
   const bb = e.target.closest('[data-brush]');
-  if (bb) { S.brush = Number(bb.dataset.brush); renderToolbar(); }
+  if (bb) { S.brush = bb.dataset.brush === 'fill' ? 'fill' : Number(bb.dataset.brush); renderToolbar(); }
 });
 $('#palette').addEventListener('change', e => {
   if (e.target.id === 'pin-faction') S.pinFaction = e.target.value;
@@ -1691,6 +1781,12 @@ $('#sheet-handle').addEventListener('click', () => {
   const cur = document.body.dataset.sheet || 'peek';
   setSheet(order[(order.indexOf(cur) + 1) % order.length]);
 });
+window.addEventListener('hashchange', () => {
+  const [hs, hp] = decodeURIComponent(location.hash.slice(1)).split('/');
+  if (hs && hp && sys(hs)?.planets.some(p => p.id === hp)) goPlanet(hs, hp);
+  else if (hs && sys(hs)) goSystem(hs);
+  else if (!hs && S.level !== 'sector') goSector();
+});
 window.addEventListener('popstate', () => {
   const c = new URLSearchParams(location.search).get('c');
   if (c && c !== S.slug && S.index.some(x => x.slug === c)) openCampaign(c, { replace: true });
@@ -1702,7 +1798,7 @@ $('#import-file').addEventListener('change', async e => {
   if (!f) return;
   try {
     const data = normalize(JSON.parse(await f.text()));
-    mutate('Restore campaign from backup', () => { S.data = data; });
+    mutate('Restore campaign from backup', () => { data.log = [...(D().log || [])]; S.data = data; addLog(S.data, 'Campaign restored from a backup file'); });
     S.level = 'sector'; S.systemId = null; S.sel = null;
     render(); fit();
     toast('Restored. Press Save to publish it.');
@@ -1715,7 +1811,7 @@ panel.addEventListener('change', e => {
   if (el.id === 'bfilter') { S.battleFilter = el.checked; renderPanel(); return; }
   if (el.id === 'race-pick') { if (el.value) addFaction(el.value === 'custom' ? '' : el.value); return; }
   if (el.form?.id === 'battle-form') {
-    if (['system', 'planet', 'attacker', 'defender', 'winner', 'transfer'].includes(el.name)) {
+    if (['system', 'planet', 'attacker', 'defender', 'winner', 'transfer', 'paintAfter'].includes(el.name)) {
       const prevSystem = S.battleDraft.system, prevPlanet = S.battleDraft.planet;
       readBattleForm(el.form);
       const b = S.battleDraft;
@@ -1746,6 +1842,7 @@ panel.addEventListener('change', e => {
   mutate(`Edit ${objName(t)}`, d => {
     const o = targetObj(d, t);
     if (!o) return;
+    if (key === 'controller' && (o.controller || '') !== val) addLog(d, `${o.name}: ${fName(o.controller)} → ${fName(val)} (changed by hand, not by a battle)`);
     if (key === 'hazard') {
       const defaults = Object.values(HAZARDS).map(h => h.label);
       if (!o.label || defaults.includes(o.label)) o.label = HAZARDS[val].label;
@@ -1771,6 +1868,11 @@ panel.addEventListener('click', e => {
   if (pinLink) { e.preventDefault(); const p = D().pins.find(x => x.id === pinLink.dataset.pin); if (p) goToPin(p); return; }
   const b = e.target.closest('button');
   if (!b) return;
+  if (b.dataset.fulllog !== undefined) {
+    const dlg = $('#dlg');
+    dlg.innerHTML = `<form method="dialog"><h2>All changes</h2><ul class="changelog">${[...D().log].reverse().map(e => `<li><span>${esc(e.text)}</span><span class="muted small">${esc((e.at || '').slice(0, 16).replace('T', ' '))}${e.by ? ` · ${esc(e.by)}` : ''}</span></li>`).join('')}</ul><div class="row"><button value="close">Close</button></div></form>`;
+    dlg.showModal(); return;
+  }
   if (b.dataset.open) goSystem(b.dataset.open);
   else if (b.dataset.openplanet) goPlanet(b.dataset.sys, b.dataset.openplanet);
 
@@ -1782,7 +1884,11 @@ panel.addEventListener('click', e => {
     S.battleDraft = { ...bt, transfer: false };
     S.tab = 'battles'; renderPanel();
   } else if (b.dataset.battleDel) {
-    if (confirm('Delete this battle? Control changes it made stay as they are.')) mutate('Delete battle', d => { d.battles = d.battles.filter(x => x.id !== b.dataset.battleDel); });
+    if (confirm('Delete this battle? Control changes it made stay as they are. The deletion is noted in Recent changes.')) mutate('Delete battle', d => {
+      const gone = d.battles.find(x => x.id === b.dataset.battleDel);
+      if (gone) addLog(d, `Battle "${gone.title}" deleted (${fName(gone.attacker)} vs ${fName(gone.defender)}, ${gone.winner === 'draw' ? 'draw' : `${fName(gone[gone.winner])} won`})`);
+      d.battles = d.battles.filter(x => x.id !== b.dataset.battleDel);
+    });
   }
 });
 

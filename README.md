@@ -8,12 +8,12 @@ Anyone with the link can view. Only invited players can edit.
 
 ## What's on the map
 
-- **Sector map:** star systems glow in the colour of the faction that holds them. A ring split into several colours means the system is **contested** (its planets are held by different factions).
+- **Sector map:** star systems glow in the colour of the faction that holds them. A system belongs to a faction once it holds every planet in it. A ring split into several colours means the system is **contested** (its planets are held by different factions).
 - **System maps:** tap a system, then tap it again (or press **Open system map**) to see its planets on their orbits, each ringed in its owner's colour.
-- **Planet maps:** select a planet and press **Open planet map** (or double-click it) to see its surface as an inked hex chart: terrain, rivers, cities, ruins and more, shaped by the planet's type and how close it orbits its star. Every planet's terrain is unique and fixed. Editors set the map size (small 16×16, medium 32×32, large 64×64) and use the **Territory** tool to paint which faction holds which ground.
+- **Planet maps:** select a planet and press **Open planet map** (or double-click it) to see its surface as an inked hex chart: terrain, rivers, cities, ruins and more, shaped by the planet's type and how close it orbits its star. Every planet's terrain is unique and fixed. Each planet's map size (small 16×16, medium 32×32 or large 64×64) is rolled once and never changes. Editors use the **Territory** tool to paint which faction holds which ground.
 - **Pins:** fleets, fortresses, objectives, relics, portals and notes, coloured by faction.
 - **Hazards:** warp storms, ion storms, asteroid fields and gravity rifts, drawn as animated areas. Place one with the Pin tool, pick the hazard icon and its type, then set its size in the panel.
-- **Info tab:** who's leading, the latest battles and what changed hands, territory and the scoreboard.
+- **Info tab:** the latest battles and what changed hands, territory, each faction's record, and **Recent changes**: who changed what, including owner changes made by hand, edited and deleted battles.
 - **Battles tab:** every battle with attacker, defender, result, players and what changed hands.
 - **Factions tab:** each faction's record, plus where their fleets and other pins are. Tap one to jump to it.
 - **Several campaigns:** switch between them with the picker at the top. Archived campaigns stay viewable but can't be changed.
@@ -41,7 +41,7 @@ On a phone, the panel slides up from the bottom. Tap the handle to make it bigge
 
 ### After a game night
 
-1. **Battles → Record battle.** Pick the location first. The defender is filled in with whoever holds it. Choose the result, and the form shows exactly what will change hands, for example *Tarsis Hive: Imperium → Necrons*. Untick *Winner takes control* if it shouldn't.
+1. **Battles → Record battle.** Pick the location first. The defender is filled in with whoever holds it. Choose the result, and the form shows exactly what will change hands, for example *Tarsis Hive: Imperium → Necrons*. Untick *Winner takes control* if it shouldn't. A battle in space doesn't take planets; record the planet to change who holds it. Tick *Then paint the captured ground* to jump straight to the planet map with the winner's colour ready (**Fill area** paints a whole region in one click).
 2. Press **Save**. Viewers see the update within about 5 minutes.
 
 Changed your mind? **Cancel changes** throws away everything since the last save. Hover over any button or map item to see what it does.
