@@ -1,5 +1,5 @@
 // Planet surface maps: hex grids generated from the planet's type, its distance from the star
-// and a seed. The same planet always gets the same map unless an editor asks for new terrain.
+// and a seed. The same planet always gets the same map.
 // Feature counts follow a bell curve, so most planets are moderately interesting and some are plain.
 
 export const MAP_SIZES = { small: 16, medium: 32, large: 64 };

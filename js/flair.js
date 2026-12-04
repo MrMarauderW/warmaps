@@ -1,4 +1,4 @@
-// Ambient flavour animations for the faction UI profiles. Purely decorative: drawn on top of the
+// Ambient flavour animations for the army profiles. Purely decorative: drawn on top of the
 // map, ignore clicks, and switch off for people who turn off motion. All symbols are original.
 
 const NECRON_GLYPHS = [
@@ -167,7 +167,7 @@ function reticle(x, y, R, r, color) {
 /**
  * Flavour layer for the current map.
  * ctx: { theme: 'necron'|'drukhari'|..., accent, accent2, level, worlds: [{x, y, id}], gates: [{x, y, id}], box, scale }
- * worlds = places held by the profile's own faction; gates = portal pins.
+ * worlds = places held by the army's own faction; gates = portal pins.
  */
 export function flairSVG(ctx) {
   const { theme, accent, accent2, worlds = [], gates = [], box, scale = 1, level, lanes = [], targets = [] } = ctx;
@@ -192,7 +192,7 @@ export function flairSVG(ctx) {
   return o + '</g>';
 }
 
-// Which factions count as "ours" for each profile: by race from the catalogue, id or name.
+// Which factions count as "ours" for each army: by race from the catalogue, id or name.
 export const PROFILE_RACE = {
   original: f => ['imperium', 'marines'].includes(f.race) || /imperi|astartes|space ?marine|guard/i.test(f.id) || /imperi|astartes|space ?marine|guard/i.test(f.name),
   necron: f => f.race === 'necrons' || /necron/i.test(f.id) || /necron/i.test(f.name),

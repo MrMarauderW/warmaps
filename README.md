@@ -8,7 +8,7 @@ Anyone with the link can view. Only invited players can edit.
 
 ## What's on the map
 
-- **Sector map:** star systems glow in the colour of the faction that holds them. A system belongs to a faction once it holds every planet in it. Gas giants and ocean worlds have no ground to hold, so they can't be claimed and don't count. A ring split into several colours means the system is **contested** (its planets are held by different factions).
+- **Sector map:** star systems glow in the colour of the faction that holds them. A system belongs to a faction once it holds every planet in it. Gas giants and ocean worlds have no ground to hold, so they can't be claimed and don't count. A ring split into several colours means the system is contested (its planets are held by different factions).
 - **System maps:** tap a system, then tap it again (or press **Open system map**) to see its planets on their orbits, each ringed in its owner's colour.
 - **Planet maps:** select a planet and press **Open planet map** (or double-click it) to see its surface as an inked hex chart: terrain, rivers, cities, ruins and more, shaped by the planet's type and how close it orbits its star. Every planet's terrain is unique and fixed. Each planet's map size (small 16×16, medium 32×32 or large 64×64) is rolled once and never changes. Editors use the **Territory** tool to paint which faction holds which ground.
 - **Pins:** fleets, fortresses, objectives, relics, portals and notes, coloured by faction.

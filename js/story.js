@@ -1,7 +1,5 @@
 // Storytelling journals: a private, per-player notebook for each campaign, kept only in this
-// browser. Each UI profile has its own journal layout; all wording here is original.
-
-const OBJECTIVE_STATES = ['Secret', 'In progress', 'Achieved', 'Failed'];
+// browser. Each army has its own journal layout; all wording here is original.
 
 export const STORY = {
   original: {

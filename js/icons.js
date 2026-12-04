@@ -1,5 +1,5 @@
 // Original line icons on a 24x24 grid, drawn with stroke="currentColor".
-// UI profiles can swap any icon's drawing (see themes.js).
+// Army profiles can swap any icon's drawing (see themes.js).
 import { theme } from './themes.js';
 export const ICONS = {
   // map pins

@@ -1,5 +1,5 @@
 // Race catalogue: offered when adding a faction to any campaign.
-// Emblems are original line marks on a 24x24 grid (placeholders until the final artwork).
+// Emblems are original line marks on a 24x24 grid.
 // To add a race: copy a line, give it a new id, name, colour and emblem.
 export const RACES = [
   { id: 'necrons',   name: 'Necrons',            color: '#3ee88b', emblem: 'M3 20 L12 4 L21 20 Z M12 4 V20 M7.5 13 H16.5 M12 9 a1.5 1.5 0 1 0 0.01 0' },

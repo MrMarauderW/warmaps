@@ -1,4 +1,4 @@
-// UI profiles. A profile changes how everything looks (colours, fonts, frames, backdrops and
+// Army profiles. Each one changes how everything looks (colours, fonts, frames, backdrops and
 // icons); the maps, data and tools stay exactly the same. All artwork here is original.
 export const THEMES = {
   original: {

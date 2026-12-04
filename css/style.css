@@ -309,7 +309,7 @@ dialog summary { cursor: pointer; color: var(--accent); }
 .card { border-color: var(--accent); }
 #sheet-handle span { background: var(--hover-line); }
 
-/* UI profile switcher */
+/* army switcher */
 #theme { width: auto; padding: 5px 8px; font-size: 13px; background: var(--panel-2); }
 
 /* Necron-inspired profile (original artwork) */
@@ -346,7 +346,7 @@ body[data-theme=drukhari] #panel h2 { font-size: 24px; }
 body[data-theme=drukhari] button, body[data-theme=drukhari] .chip { border-radius: 2px 10px 2px 10px; }
 body[data-theme=drukhari] .battle, body[data-theme=drukhari] .card { border-radius: 2px 16px 2px 16px; }
 
-/* faction profile ambience (interface) */
+/* army ambience (interface) */
 @keyframes nec-flicker { 0%, 100% { text-shadow: 0 0 6px #46f08a66; } 47% { text-shadow: 0 0 14px #46f08acc; } 48% { text-shadow: none; opacity: .75; } 49% { text-shadow: 0 0 10px #46f08aaa; opacity: 1; } }
 @keyframes nec-scan { from { transform: translateX(-30%); } to { transform: translateX(130%); } }
 @keyframes dru-shimmer { 0%, 100% { text-shadow: 0 0 4px #c06cff44; } 50% { text-shadow: 0 0 12px #c06cffaa, 0 0 2px #3fe0c5; } }
@@ -418,3 +418,10 @@ body[data-view=story] #btn-edit, body[data-view=story] #btn-save, body[data-view
 body[data-view=story] #dirty, body[data-view=story] #btn-menu { display: none !important; }
 body[data-view=story] main { display: block; overflow: auto; }
 body[data-view=story] #side { position: static; width: auto; max-width: 720px; margin: 0 auto; height: auto; min-height: 100%; transform: none; border: 0; box-shadow: none; }
+/* Narrow screens: the label goes, and on phones the buttons drop under the title so it stays readable */
+@media (max-width: 860px) { .themepick span { display: none; } .actions button { white-space: nowrap; } }
+@media (max-width: 520px) {
+  .actions { grid-column: 1 / -1; grid-row: 2; justify-content: flex-end; flex-wrap: wrap; }
+  #crumbs { grid-row: 3; }
+  #campaign { grid-row: 4; }
+}

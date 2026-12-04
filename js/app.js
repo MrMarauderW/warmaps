@@ -141,6 +141,8 @@ function normalize(d) {
   d = d && typeof d === 'object' ? d : {};
   d.meta = Object.assign({ name: 'Untitled campaign', subtitle: '' }, d.meta);
   for (const k of ['factions', 'systems', 'lanes', 'pins', 'battles', 'log']) if (!Array.isArray(d[k])) d[k] = [];
+  // Older saves have no race on factions; recover it from the id so emblems and the race picker work.
+  for (const f of d.factions) if (!f.race && raceById(f.id)) f.race = f.id;
   d.systems.forEach(s => { if (!Array.isArray(s.planets)) s.planets = []; });
   d.battles.forEach(b => { if (!('players' in b)) b.players = ''; });
   syncOwnership(d);
@@ -575,7 +577,7 @@ function goToPin(p) {
 
 /* ---------- map rendering ---------- */
 const starCache = {};
-// Chart backdrop for the current UI profile: base colour, stains, decoration and stars.
+// Chart backdrop for the current army: base colour, stains, decoration and stars.
 function starfield(key, x0, y0, w, h, n) {
   const T = theme().chart, ck = `${themeId()}|${key}`;
   if (starCache[ck]) return starCache[ck];
@@ -627,7 +629,7 @@ function starfield(key, x0, y0, w, h, n) {
   return (starCache[ck] = out);
 }
 
-// Frame, corner pieces, title plate and compass around a box of the map, in the profile's style.
+// Frame, corner pieces, title plate and compass around a box of the map, in the army's style.
 function chartFrame(box, title) {
   const T = theme().chart;
   const { x, y, w, h } = box, u = Math.max(w, h) / 100, dark = T.dark;
@@ -1151,7 +1153,6 @@ function panelLane(id) {
 
 function panelPlanetMap(p) {
   const map = planetMap(p), sm = summary(map), s = curSys();
-  const t = `planet:${s.id}:${p.id}`;
   const size = p.mapSize || defaultMapSize(p);
   let h = `<h2>${esc(p.name)}</h2><div class="row">${claimable(p) ? chip(p.controller) : '<span class="tag">Unclaimable</span>'}<span class="muted">${esc(p.type || '')} world · ${size} (${MAP_SIZES[size]}×${MAP_SIZES[size]} hexes)</span></div>`;
   if (S.sel?.kind === 'hex') {
@@ -1169,7 +1170,7 @@ function panelPlanetMap(p) {
   if (!S.edit) h += notes(p.notes);
   h += '<h3>Terrain</h3><ul class="legend">' + sm.terrain.slice(0, 7).map(x => `<li><span class="sw-mini" style="background:${x.color}"></span>${esc(x.name)}<span class="muted">${x.pct}%</span></li>`).join('') + '</ul>';
   const feats = [...sm.features, ...(sm.rivers ? [{ name: 'Rivers', count: sm.rivers }] : [])];
-  h += `<h3>Points of interest</h3>${feats.length ? `<ul class="legend">${feats.map(f => `<li>${f.key ? `<svg width="16" height="16"><use href="#f-${f.key}"/></svg>` : '<span class="sw-mini" style="background:#4a8fd6"></span>'}${esc(f.name)}<span class="muted">${f.count}</span></li>`).join('')}</ul>` : '<p class="muted small">Nothing notable. A quiet world.</p>'}`;
+  h += `<h3>Points of interest</h3>${feats.length ? `<ul class="legend">${feats.map(f => `<li>${f.key ? `<svg width="16" height="16"><use href="#f-${f.key}"/></svg>` : '<span class="sw-mini" style="background:#4a8fd6"></span>'}${esc(f.name)}<span class="muted">${f.count}</span></li>`).join('')}</ul>` : '<p class="muted small">Nothing notable on this world.</p>'}`;
   const pins = D().pins.filter(x => x.scope === planetScope(p.id));
   if (pins.length) h += `<h3>Also here</h3><ul class="list">${pins.map(x => `<li><a href="#" data-pin="${esc(x.id)}">${icon(x.icon, 15)} ${esc(x.label || ICONS[x.icon]?.label)}</a>${x.faction ? chip(x.faction) : ''}</li>`).join('')}</ul>`;
   const bs = battlesAt(s.id, p.id);
@@ -1221,11 +1222,11 @@ function battleForm() {
     <h3>${b._new ? 'Record battle' : 'Edit battle'}</h3>
     ${field('Title', `<input name="title" value="${esc(b.title)}" placeholder="e.g. Siege of the Dust Gate" required>`)}
     <div class="grid2">${field('Date', `<input name="date" type="date" value="${esc(b.date)}">`)}${field(`Points <span class="muted">(${battleSize(battlePoints(b)).label})</span>`, `<input name="points" type="number" min="100" max="5000" step="50" list="pts" value="${battlePoints(b)}" title="Army size played on the table. Bigger games weigh more in the story: 500 is a skirmish, 2000 an invasion."><datalist id="pts"><option value="500"><option value="1000"><option value="1500"><option value="2000"></datalist>`)}</div>
-    ${field('System', `<select name="system"><option value="">—</option>${D().systems.map(x => `<option value="${esc(x.id)}" ${x.id === b.system ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`)}
-    ${field('Planet', `<select name="planet"><option value="">— in space / whole system</option>${planets.map(x => `<option value="${esc(x.id)}" ${x.id === b.planet ? 'selected' : ''}>${esc(x.name)} (${claimable(x) ? esc(fName(x.controller)) : 'unclaimable'})</option>`).join('')}</select>`)}
+    ${field('System', `<select name="system"><option value="">No system</option>${D().systems.map(x => `<option value="${esc(x.id)}" ${x.id === b.system ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`)}
+    ${field('Planet', `<select name="planet"><option value="">In space (whole system)</option>${planets.map(x => `<option value="${esc(x.id)}" ${x.id === b.planet ? 'selected' : ''}>${esc(x.name)} (${claimable(x) ? esc(fName(x.controller)) : 'unclaimable'})</option>`).join('')}</select>`)}
     <div class="grid2">${field('Attacker', `<select name="attacker">${fopts(b.attacker)}</select>`)}${field('Defender', `<select name="defender">${fopts(b.defender)}</select>`)}</div>
     ${b.attacker && b.attacker === b.defender ? '<p class="preview warn">Attacker and defender are the same faction.</p>' : ''}
-    ${field('Result', `<select name="winner"><option value="" ${!b.winner ? 'selected' : ''}>— choose the result —</option><option value="attacker" ${b.winner === 'attacker' ? 'selected' : ''}>${esc(fName(b.attacker))} (attacker) won</option><option value="defender" ${b.winner === 'defender' ? 'selected' : ''}>${esc(fName(b.defender))} (defender) won</option><option value="draw" ${b.winner === 'draw' ? 'selected' : ''}>Draw</option></select>`)}
+    ${field('Result', `<select name="winner"><option value="" ${!b.winner ? 'selected' : ''}>Choose the result…</option><option value="attacker" ${b.winner === 'attacker' ? 'selected' : ''}>${esc(fName(b.attacker))} (attacker) won</option><option value="defender" ${b.winner === 'defender' ? 'selected' : ''}>${esc(fName(b.defender))} (defender) won</option><option value="draw" ${b.winner === 'draw' ? 'selected' : ''}>Draw</option></select>`)}
     <label class="check" title="Untick if the battle didn't change who holds the place"><input type="checkbox" name="transfer" ${b.transfer ? 'checked' : ''}> Winner takes control of the ${b.planet ? 'planet' : 'system'}</label>
     ${battlePreview(b)}
     ${b.planet ? `<label class="check" title="After saving, open the planet map with the Territory tool ready in the winner's colour"><input type="checkbox" name="paintAfter" ${b.paintAfter ? 'checked' : ''}> Then paint the captured ground on the planet map</label>` : ''}
@@ -1265,8 +1266,8 @@ function panelFactions() {
   return h;
 }
 
-// The faction you play follows your UI profile: the Necron profile plays the Necron faction, etc.
-// It only asks when the campaign has no matching faction choice to make automatically (several of them).
+// The faction you play follows your army choice: pick Necron and you play the Necron faction.
+// It only asks when the campaign has several factions of that army.
 function profileFactions() {
   const test = PROFILE_RACE[themeId()];
   return test ? D().factions.filter(test) : null;
@@ -1327,11 +1328,11 @@ function panelStory() {
   let h = `<h2>${esc(T.title)}</h2><p class="muted">${esc(T.intro)}</p>`;
   h += `<p class="private">${icon('note', 14)} Saved only in this browser, for this campaign. Not shared and not saved to GitHub.</p>`;
   if (matches && matches.length === 1) {
-    h += `<div class="field"><span>Playing as</span><div class="row">${chip(my)}<span class="muted small">set by your ${esc(THEMES[themeId()].name)} profile</span></div></div>`;
+    h += `<div class="field"><span>Playing as</span><div class="row">${chip(my)}<span class="muted small">set by your ${esc(THEMES[themeId()].name)} army choice</span></div></div>`;
   } else if (matches && matches.length > 1) {
     h += field('Playing as', `<select data-jpath="profileFaction" title="This campaign has more than one ${esc(THEMES[themeId()].name)} faction: which one is yours?">${matches.map(f => `<option value="${esc(f.id)}" ${f.id === my ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select>`);
   } else if (matches) {
-    h += `<p class="muted small">There's no ${esc(THEMES[themeId()].name)} faction in this campaign yet, so rivalries can't show your record. Add one in the Factions tab, or switch profile.</p>`;
+    h += `<p class="muted small">There's no ${esc(THEMES[themeId()].name)} faction in this campaign yet, so rivalries can't show your record. Add one in the Factions tab, or pick another army.</p>`;
   } else {
     h += field('I play', `<select data-jpath="myFaction" title="Your faction: used for your rivalries and to suggest your worlds"><option value="">Choose your faction…</option>${D().factions.map(f => `<option value="${esc(f.id)}" ${f.id === my ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select>`);
   }
@@ -1874,6 +1875,14 @@ function endPointer(e) {
   handleClick(d.target, toSvg(e));
 }
 svg.addEventListener('pointerup', endPointer);
+// Hold the map's animations still while it's dragged or zoomed, and while the tab is hidden: smoother pans, less battery.
+const holdAnim = () => svg.pauseAnimations?.();
+const resumeAnim = () => { if (!document.hidden) svg.unpauseAnimations?.(); };
+svg.addEventListener('pointerdown', holdAnim, true);
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) svg.addEventListener(ev, resumeAnim, true);
+let wheelRest = 0;
+svg.addEventListener('wheel', () => { holdAnim(); clearTimeout(wheelRest); wheelRest = setTimeout(resumeAnim, 250); }, { passive: true, capture: true });
+document.addEventListener('visibilitychange', () => (document.hidden ? holdAnim() : resumeAnim()));
 svg.addEventListener('pointercancel', endPointer);
 
 let paintRaf = 0;
@@ -2202,7 +2211,7 @@ document.addEventListener('keydown', e => {
 window.addEventListener('beforeunload', e => { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });
 window.addEventListener('resize', applyVB);
 
-/* ---------- UI profiles ---------- */
+/* ---------- army profiles ---------- */
 function ourFactions() {
   const test = PROFILE_RACE[themeId()];
   return test ? new Set(D().factions.filter(test).map(f => f.id)) : new Set();
@@ -2220,7 +2229,7 @@ function applyTheme(id, { announce = false } = {}) {
   t.innerHTML = themeIds.map(k => `<option value="${k}" ${k === themeId() ? 'selected' : ''} title="${esc(THEMES[k].tip)}">${esc(THEMES[k].name)}</option>`).join('');
   t.title = `Your army: ${THEMES[themeId()].tip}. Changes the look and your Story journal, only for you.`;
   if (D()) render();
-  if (announce) toast(`${THEMES[themeId()].name} profile. Only your view changes; the campaign stays the same for everyone.`);
+  if (announce) toast(`Army set to ${THEMES[themeId()].name}. This changes only your view; the campaign is the same for everyone.`);
 }
 $('#btn-story').addEventListener('click', openStory);
 $('#theme').addEventListener('change', e => applyTheme(e.target.value, { announce: true }));
