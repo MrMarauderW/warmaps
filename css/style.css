@@ -9,7 +9,7 @@
   --danger: #ff6b5e;
   --radius: 8px;
   --font: 'Chakra Petch', 'Segoe UI', system-ui, sans-serif;
-  --display: 'Cinzel', Georgia, serif;
+  --display: 'IM Fell English SC', 'Cinzel', Georgia, serif;
   --hover: #2a2014; --hover-line: #6b5432; --overlay: #15100ae6; --overlay-line: #5a4528; --tool-on: #2e2210; --toast-bg: #2a1f10;
   --topbar-a: #1a130b; --topbar-b: #0e0a06; --topbar-line: #8a6a36; --stage: #0e0a06; --on-accent: #1a1006; --accent-hover: #e6bd66;
   --map-label: #e9dcc0; --map-ink: #120d08; --map-ring: #1a140e; --map-ring-inner: #5a4a30; --map-plate: #120d08; --map-plate-line: #8a6a36;
@@ -389,3 +389,21 @@ dialog .changelog { max-height: 60vh; overflow-y: auto; }
 .tabs button { font-size: 12px; }
 
 .planet .noclaim { fill: none; stroke: #8a93a6; stroke-opacity: .35; stroke-width: 1; stroke-dasharray: 1 4; }
+
+/* Imperium profile (the default): soot, brass and candle-light */
+.reticle-text { font-family: 'Courier New', monospace; font-size: 9px; letter-spacing: .2em; font-weight: 700; }
+@keyframes imp-candle { 0%, 100% { text-shadow: 0 0 6px #ff9a3c44; } 30% { text-shadow: 0 0 12px #ffb44a99; } 55% { text-shadow: 0 0 4px #ff9a3c33; } 75% { text-shadow: 0 0 10px #ffb44a77; } }
+body[data-theme=original] #title { animation: imp-candle 3.2s ease-in-out infinite; }
+body[data-theme=original] #topbar { position: relative; }
+body[data-theme=original] #topbar::after { content: ''; position: absolute; left: 0; right: 0; bottom: -4px; height: 3px; background: repeating-linear-gradient(-45deg, #c9962e 0 8px, #1a1206 8px 16px); opacity: .55; pointer-events: none; }
+body[data-theme=original] #side { box-shadow: inset 4px 0 12px #000a; }
+body[data-theme=original] .battle, body[data-theme=original] .card, body[data-theme=original] .counter, body[data-theme=original] .jrow { background-image: radial-gradient(circle at 12px 12px, #6b5432 1.6px, transparent 2px), radial-gradient(circle at calc(100% - 12px) 12px, #6b5432 1.6px, transparent 2px); }
+body[data-theme=original] .label { letter-spacing: .04em; }
+@media (prefers-reduced-motion: reduce) { body[data-theme=original] #title { animation: none; } }
+
+.counter.faith { grid-column: 1 / -1; }
+.faith-row { display: flex; align-items: center; gap: 10px; margin: 6px 0 2px; }
+.faith-bar { flex: 1; display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; }
+.faith-bar i { height: 12px; border-radius: 1px; background: #2a2014; }
+.faith-bar i.on { background: linear-gradient(180deg, #ffd27a, #c9962e); box-shadow: 0 0 5px #ffb44a66; }
+.counter.faith .row small { flex: 1; text-align: center; }

@@ -2,13 +2,13 @@
 // icons); the maps, data and tools stay exactly the same. All artwork here is original.
 export const THEMES = {
   original: {
-    name: 'Original',
-    tip: 'Inked campaign chart in brass and vellum',
+    name: 'Imperium',
+    tip: 'Soot-stained brass, candle-light and old parchment (fan-made, unofficial)',
     chart: {
-      bg: '#15100a', stains: ['#3a2a18', '#2a1f14', '#33261a', '#1f2a2a'], grid: '#8a6a36', stars: '#e6d6b3',
+      bg: '#110c07', stains: ['#2a1d10', '#1a130b', '#2e2214', '#0f0c08', '#3a2210'], grid: '#8a6a36', stars: '#e6d6b3',
       frame: 'brass', frameA: '#d8b46a', frameB: '#8a6a36', frameC: '#c9a052', dark: '#120d08', accent: '#c9a052',
       laneNeutral: '#a8916a', sunRays: '#c9a052', starGlyph: 'M0 -8L1.8 -1.8L8 0L1.8 1.8L0 8L-1.8 1.8L-8 0L-1.8 -1.8Z',
-      pinIconMix: ['#000000', 0.35], overlay: null, decor: 'grid',
+      pinIconMix: ['#000000', 0.35], overlay: { color: '#ff9a3c', opacity: 0.04, scan: false }, decor: 'grid', candles: true,
     },
     icons: {},
   },

@@ -626,6 +626,31 @@ function chartFrame(box, title) {
     for (const [cx, cy] of corners) {
       o += `<g transform="translate(${cx} ${cy})"><rect x="${-u}" y="${-u}" width="${2 * u}" height="${2 * u}" fill="${dark}" stroke="url(#brass)" stroke-width="${sw(0.35)}" transform="rotate(45)"/><circle r="${sw(0.35)}" fill="${T.accent}"/></g>`;
     }
+    if (T.candles) {
+      // Rivets along the frame.
+      let riv = '';
+      const step = u * 4;
+      for (let t = x + step; t < x + w - step / 2; t += step) riv += `<circle cx="${t.toFixed(1)}" cy="${y + h}" r="${sw(0.28)}"/><circle cx="${t.toFixed(1)}" cy="${y}" r="${sw(0.28)}"/>`;
+      for (let t = y + step; t < y + h - step / 2; t += step) riv += `<circle cx="${x}" cy="${t.toFixed(1)}" r="${sw(0.28)}"/><circle cx="${x + w}" cy="${t.toFixed(1)}" r="${sw(0.28)}"/>`;
+      o += `<g fill="#3a2a16" stroke="#c9a052" stroke-width="${sw(0.08)}">${riv}</g>`;
+      // Hazard-striped plates in the lower corners.
+      const hz = (hx, hy) => `<g transform="translate(${hx} ${hy})"><clipPath id="hzc${Math.round(hx)}"><rect x="${-u * 3}" y="${-u * 0.7}" width="${u * 6}" height="${u * 1.4}"/></clipPath><rect x="${-u * 3}" y="${-u * 0.7}" width="${u * 6}" height="${u * 1.4}" fill="#1a1206" stroke="#8a6a36" stroke-width="${sw(0.12)}"/><g clip-path="url(#hzc${Math.round(hx)})">${Array.from({ length: 8 }, (_, i) => `<path d="M${(-u * 3.5 + i * u * 0.9).toFixed(1)} ${u * 0.7}l${u * 0.6} ${-u * 1.4}h${u * 0.4}l${-u * 0.6} ${u * 1.4}z" fill="#c9962e" opacity=".8"/>`).join('')}</g></g>`;
+      o += hz(x + w * 0.82, y + h) + hz(x + w * 0.62, y + h);
+      // Candles beside the title plate, wax dripping, flames flickering.
+      const candle = (cx, cy, hgt, seed) => {
+        const fl = MOTION ? `<animateTransform attributeName="transform" type="scale" values="1 1;.85 1.12;1.05 .92;.9 1.08;1 1" dur="${(1.1 + seed * 0.37).toFixed(2)}s" repeatCount="indefinite" additive="sum"/>` : '';
+        return `<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})">
+          <rect x="${-u * 0.45}" y="${-hgt}" width="${u * 0.9}" height="${hgt}" fill="#d8ccb0" stroke="#3a2a16" stroke-width="${sw(0.08)}"/>
+          <path d="M${-u * 0.45} ${-hgt}q${u * 0.2} ${u * 0.8} 0 ${u * 1.4}M${u * 0.2} ${-hgt}v${u * 0.9}" stroke="#efe6d2" stroke-width="${sw(0.2)}" fill="none"/>
+          <circle cy="${-hgt - u * 0.8}" r="${u * 1.6}" fill="#ffb347" opacity=".18" filter="url(#glow)">${MOTION ? `<animate attributeName="opacity" values=".12;.26;.15;.22;.12" dur="${(1.7 + seed * 0.3).toFixed(2)}s" repeatCount="indefinite"/>` : ''}</circle>
+          <g transform="translate(0 ${-hgt - u * 0.15})"><path d="M0 ${-u * 1.3}C${u * 0.45} ${-u * 0.6} ${u * 0.4} 0 0 0C${-u * 0.4} 0 ${-u * 0.45} ${-u * 0.6} 0 ${-u * 1.3}Z" fill="#ffcf6b">${fl}</path><path d="M0 ${-u * 0.7}C${u * 0.2} ${-u * 0.35} ${u * 0.18} 0 0 0C${-u * 0.18} 0 ${-u * 0.2} ${-u * 0.35} 0 ${-u * 0.7}Z" fill="#fff4d0"/></g>
+        </g>`;
+      };
+      const cxL = x + w / 2 - Math.min(w * 0.35, (title || '').length * u * 1.8 + u * 4) - u * 4, cxR = x + w - (cxL - x);
+      o += `<g class="candles">${candle(cxL, y - u * 0.6, u * 3.2, 1)}${candle(cxL - u * 1.6, y - u * 0.6, u * 2.2, 2)}${candle(cxR, y - u * 0.6, u * 2.8, 3)}${candle(cxR + u * 1.5, y - u * 0.6, u * 1.8, 4)}</g>`;
+      // A wax seal with ribbons hanging under the title plate.
+      o += `<g transform="translate(${x + w / 2 + u * 6} ${y + u * 2.2})"><path d="M${-u * 0.6} 0l${-u * 0.5} ${u * 4}l${u * 0.7} ${-u * 0.6}l${u * 0.4} ${u * 0.7}z M${u * 0.4} 0l${u * 0.6} ${u * 3.4}l${-u * 0.7} ${-u * 0.5}l${-u * 0.3} ${u * 0.6}z" fill="#d8ccb0" stroke="#3a2a16" stroke-width="${sw(0.06)}"/><circle r="${u * 1.25}" fill="#7a1a14" stroke="#4a0d0a" stroke-width="${sw(0.15)}"/><circle r="${u * 0.75}" fill="none" stroke="#b33a2a" stroke-width="${sw(0.12)}"/></g>`;
+    }
   }
   if (title) {
     const fs = u * 2.1, tw = Math.min(w * 0.7, title.length * fs * 0.85 + fs * 2);
@@ -765,7 +790,18 @@ function sectorSVG() {
     const tracked = trackedPlanets();
     const worlds = d.systems.filter(s => ours.has(s.controller) || s.planets.some(p => ours.has(p.controller) || tracked.has(`${s.id}/${p.id}`))).map(s => ({ x: s.x, y: s.y, id: s.id }));
     const gates = d.pins.filter(p => p.scope === 'sector' && p.icon === 'portal').map(p => ({ x: p.x, y: p.y, id: p.id }));
-    o += flair('sector', worlds, gates, sectorBox(), scaleFor());
+    // Imperium: shuttles on lanes between held worlds, targeting locks on enemy worlds next door.
+    const mine = s => ours.has(s.controller) || s.planets.some(p => ours.has(p.controller));
+    const enemy = s => (faction(s.controller) && !ours.has(s.controller)) || s.planets.some(p => faction(p.controller) && !ours.has(p.controller));
+    const lanes = [], targets = new Map();
+    for (const [a, b2] of d.lanes) {
+      const A = sys(a), B = sys(b2);
+      if (!A || !B) continue;
+      if (mine(A) && mine(B)) lanes.push([A.x, A.y, B.x, B.y]);
+      if (mine(A) && enemy(B) && !mine(B)) targets.set(B.id, { x: B.x, y: B.y });
+      if (mine(B) && enemy(A) && !mine(A)) targets.set(A.id, { x: A.x, y: A.y });
+    }
+    o += flair('sector', worlds, gates, sectorBox(), scaleFor(), { lanes, targets: [...targets.values()] });
   }
   o += '<g class="pins">' + d.pins.filter(p => p.scope === 'sector').map(pinSVG).join('') + '</g>';
   o += chartFrame(sectorBox(), esc(d.meta.name || 'Sector').toUpperCase());
@@ -805,7 +841,9 @@ function systemSVG() {
       return { x: Math.cos(a) * R, y: Math.sin(a) * R, id: p.id };
     });
     const gates = D().pins.filter(p => p.scope === s.id && p.icon === 'portal').map(p => ({ x: p.x, y: p.y, id: p.id }));
-    o += flair('system', worlds, gates, systemBox(s), clamp(S.k, 1, 3));
+    const pos = p => { const R = orbitR(p.orbit || 1), a = (p.angle || 0) * Math.PI / 180; return { x: Math.cos(a) * R, y: Math.sin(a) * R }; };
+    const targets = s.planets.some(p => ours.has(p.controller)) ? s.planets.filter(p => faction(p.controller) && !ours.has(p.controller)).map(pos) : [];
+    o += flair('system', worlds, gates, systemBox(s), clamp(S.k, 1, 3), { targets });
   }
   o += '<g class="pins">' + D().pins.filter(p => p.scope === s.id).map(pinSVG).join('') + '</g>';
   o += chartFrame(systemBox(s), esc(s.name).toUpperCase());
@@ -959,7 +997,7 @@ function battleCard(b) {
     <header><h4>${esc(b.title || 'Untitled battle')}</h4>${result}</header>
     <div class="vs">${chip(b.attacker)}<span>vs</span>${chip(b.defender)}</div>
     ${change}
-    <div class="meta">${b.date ? `${esc(b.date)} · ` : ''}${s ? `<a href="#" data-goto="${esc(b.system)}" data-planet="${esc(b.planet || '')}">${where(b.system, b.planet)}</a>` : where(b.system, b.planet)}${b.players ? ` · ${esc(b.players)}` : ''}${b.recordedBy ? ` · recorded by ${esc(b.recordedBy)}` : ''}${b.editedBy ? ` · edited by ${esc(b.editedBy)}` : ''}</div>
+    <div class="meta">${b.points || b.size ? `${battleSize(battlePoints(b)).label} (${battlePoints(b)} pts) · ` : ''}${b.date ? `${esc(b.date)} · ` : ''}${s ? `<a href="#" data-goto="${esc(b.system)}" data-planet="${esc(b.planet || '')}">${where(b.system, b.planet)}</a>` : where(b.system, b.planet)}${b.players ? ` · ${esc(b.players)}` : ''}${b.recordedBy ? ` · recorded by ${esc(b.recordedBy)}` : ''}${b.editedBy ? ` · edited by ${esc(b.editedBy)}` : ''}</div>
     ${notes(b.notes)}
     ${S.edit ? `<div class="row"><button data-battle-edit="${esc(b.id)}" title="Change this battle's details">Edit</button><button class="danger" data-battle-del="${esc(b.id)}" title="Remove this battle from the log (owners stay as they are)">Delete</button></div>` : ''}
   </article>`;
@@ -1150,7 +1188,7 @@ function battleForm() {
   return `<form id="battle-form" class="card">
     <h3>${b._new ? 'Record battle' : 'Edit battle'}</h3>
     ${field('Title', `<input name="title" value="${esc(b.title)}" placeholder="e.g. Siege of the Dust Gate" required>`)}
-    ${field('Date', `<input name="date" type="date" value="${esc(b.date)}">`)}
+    <div class="grid2">${field('Date', `<input name="date" type="date" value="${esc(b.date)}">`)}${field(`Points <span class="muted">(${battleSize(battlePoints(b)).label})</span>`, `<input name="points" type="number" min="100" max="5000" step="50" list="pts" value="${battlePoints(b)}" title="Army size played on the table. Bigger games weigh more in the story: 500 is a skirmish, 2000 an invasion."><datalist id="pts"><option value="500"><option value="1000"><option value="1500"><option value="2000"></datalist>`)}</div>
     ${field('System', `<select name="system"><option value="">—</option>${D().systems.map(x => `<option value="${esc(x.id)}" ${x.id === b.system ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`)}
     ${field('Planet', `<select name="planet"><option value="">— in space / whole system</option>${planets.map(x => `<option value="${esc(x.id)}" ${x.id === b.planet ? 'selected' : ''}>${esc(x.name)} (${claimable(x) ? esc(fName(x.controller)) : 'unclaimable'})</option>`).join('')}</select>`)}
     <div class="grid2">${field('Attacker', `<select name="attacker">${fopts(b.attacker)}</select>`)}${field('Defender', `<select name="defender">${fopts(b.defender)}</select>`)}</div>
@@ -1196,7 +1234,7 @@ function panelFactions() {
 }
 
 // The faction you play follows your UI profile: the Necron profile plays the Necron faction, etc.
-// Only the Original profile (or a campaign with several matching factions) asks you to choose.
+// It only asks when the campaign has no matching faction choice to make automatically (several of them).
 function profileFactions() {
   const test = PROFILE_RACE[themeId()];
   return test ? D().factions.filter(test) : null;
@@ -1228,6 +1266,28 @@ function headToHead(me_, them) {
   });
   return r;
 }
+// Faith: starts steady, each win lifts it, each defeat wears it down. The stored counter is only a story adjustment.
+// Each result moves faith in proportion to the room left: a win near the top barely lifts it,
+// a defeat near the bottom barely sinks it, so long streaks still show without pinning the bar.
+// Points played on the table set how much a battle weighs: 1000 points counts once, 500 half, 2000 double (capped at 3x).
+const OLD_SIZES = { skirmish: 500, battle: 1000, decisive: 1500 };
+const battlePoints = b => Number(b.points) || OLD_SIZES[b.size] || 1000;
+const battleSize = pts => ({ label: pts < 750 ? 'Skirmish' : pts < 1250 ? 'Battle' : pts < 1750 ? 'Decisive' : 'Invasion', weight: clamp(pts / 1000, 0.25, 3) });
+function faithOf(my, adj = 0) {
+  const r = { w: 0, l: 0 };
+  let v = 5;
+  if (my) D().battles
+    .map((b, i) => ({ b, i }))
+    .sort((x, y) => String(x.b.date || '').localeCompare(String(y.b.date || '')) || x.i - y.i)
+    .forEach(({ b }) => {
+      if (!b.winner || b.winner === 'draw' || (b.attacker !== my && b.defender !== my)) return;
+      const wt = battleSize(battlePoints(b)).weight;
+      if (b[b.winner] === my) { r.w++; v += wt * (10 - v) / 5; } else { r.l++; v -= wt * v / 5; }
+      v = clamp(v, 0, 10);
+    });
+  return { ...r, v: clamp(Math.round((v + adj) * 10) / 10, 0, 10) };
+}
+const FAITH_STATES = [[8, 'Zealous'], [4.5, 'Steadfast'], [3, 'Wavering'], [1, 'Faltering'], [0, 'Broken']];
 function panelStory() {
   const T = STORY[themeId()] || STORY.original, j = J(), my = myFaction(), matches = profileFactions();
   const opt = (list, cur) => list.map(v => `<option ${v === cur ? 'selected' : ''}>${esc(v)}</option>`).join('');
@@ -1246,7 +1306,14 @@ function panelStory() {
 
   // counters
   h += '<div class="counters">' + T.counters.map(c => {
-    const v = j.counters[c.id] ?? c.min;
+    const v = j.counters[c.id] ?? (c.faith ? 0 : c.min);
+    if (c.faith) {
+      const f = faithOf(my, v), state = FAITH_STATES.find(([n]) => f.v >= n)[1];
+      return `<div class="counter faith" title="${esc(c.tip)}"><span>${esc(c.label)}</span>
+        <div class="faith-row"><div class="faith-bar">${Array.from({ length: 10 }, (_, i) => `<i class="${i < Math.round(f.v) ? 'on' : ''}"></i>`).join('')}</div><strong title="${f.v.toFixed(1)} of 10">${state}</strong></div>
+        <p class="muted small">Battles won ${f.w}, lost ${f.l}${v ? `, story adjustment ${v > 0 ? '+' : ''}${v}` : ''}.</p>
+        <div class="row"><button data-jcount="${c.id}" data-delta="-1" title="Lower faith for a story event">−</button><small class="muted">adjust</small><button data-jcount="${c.id}" data-delta="1" title="Raise faith for a story event">+</button></div></div>`;
+    }
     return `<div class="counter" title="${esc(c.tip)}"><span>${esc(c.label)}</span><div class="row"><button data-jcount="${c.id}" data-delta="-1">−</button><strong>${v}</strong><button data-jcount="${c.id}" data-delta="1">+</button></div></div>`;
   }).join('') + '</div>';
 
@@ -1268,7 +1335,7 @@ function panelStory() {
   const O = T.objectives;
   h += `<h3 title="${esc(O.tip)}">${esc(O.title)}</h3>`;
   h += j.objectives.map((o, i) => `<div class="jrow"><div class="row"><select data-jpath="objectives.${i}.state">${opt(O.states, o.state || O.states[0])}</select>${del(`objectives.${i}`)}</div><textarea rows="2" data-jpath="objectives.${i}.text" placeholder="What must be done?">${esc(o.text || '')}</textarea></div>`).join('');
-  h += `<button class="block" data-jadd="objectives">+ Add ${esc(O.title.toLowerCase().replace(/s$/, ''))}</button>`;
+  h += `<button class="block" data-jadd="objectives">+ Add ${esc(O.one)}</button>`;
 
   // rivals
   const R = T.rivals;
@@ -1279,7 +1346,7 @@ function panelStory() {
       ${hh ? `<div class="muted small">Head to head: <strong>${hh.w}</strong> won · <strong>${hh.l}</strong> lost · ${hh.d} drawn</div>` : (r.faction && !my ? '<div class="muted small">Pick your own faction above to see your record against them.</div>' : '')}
       <input data-jpath="rivals.${i}.note" value="${esc(r.note || '')}" placeholder="Why it's personal"></div>`;
   }).join('');
-  h += `<button class="block" data-jadd="rivals">+ Add ${esc(R.title.toLowerCase().includes('grudge') ? 'grudge' : R.title.toLowerCase().replace(/s$/, ''))}</button>`;
+  h += `<button class="block" data-jadd="rivals">+ Add ${esc(R.one)}</button>`;
 
   // hooks
   const K = T.hooks;
@@ -1407,7 +1474,7 @@ function readBattleForm(form) {
     title: f.get('title') || '', date: f.get('date') || '',
     system: f.get('system') || '', planet: f.get('planet') || '',
     attacker: f.get('attacker') || '', defender: f.get('defender') || '', winner: f.get('winner') || '',
-    transfer: f.get('transfer') === 'on', paintAfter: f.get('paintAfter') === 'on', players: f.get('players') || '', notes: f.get('notes') || '',
+    points: clamp(Number(f.get('points')) || 1000, 100, 5000), transfer: f.get('transfer') === 'on', paintAfter: f.get('paintAfter') === 'on', players: f.get('players') || '', notes: f.get('notes') || '',
   });
 }
 
@@ -1422,6 +1489,7 @@ function saveBattle(form) {
     system: b.system, planet: b.planet, attacker: b.attacker, defender: b.defender, winner: b.winner,
     players: b.players.trim(), notes: b.notes, recordedBy: b.recordedBy || me?.login || '',
   };
+  rec.points = battlePoints(b);
   const old = b._new ? null : D().battles.find(x => x.id === b.id);
   // Keep the original "what changed hands" only if the result and place are unchanged.
   if (old?.change && old.winner === rec.winner && old.system === rec.system && old.planet === rec.planet && old[old.winner] === rec[rec.winner]) rec.change = old.change;
@@ -1961,7 +2029,7 @@ panel.addEventListener('change', e => {
   if (el.id === 'bfilter') { S.battleFilter = el.checked; renderPanel(); return; }
   if (el.id === 'race-pick') { if (el.value) addFaction(el.value === 'custom' ? '' : el.value); return; }
   if (el.form?.id === 'battle-form') {
-    if (['system', 'planet', 'attacker', 'defender', 'winner', 'transfer', 'paintAfter'].includes(el.name)) {
+    if (['system', 'planet', 'attacker', 'defender', 'winner', 'transfer', 'paintAfter', 'points'].includes(el.name)) {
       const prevSystem = S.battleDraft.system, prevPlanet = S.battleDraft.planet;
       readBattleForm(el.form);
       const b = S.battleDraft;
@@ -2031,7 +2099,7 @@ panel.addEventListener('click', e => {
   }
   if (b.dataset.jcount) {
     const c = (STORY[themeId()] || STORY.original).counters.find(x => x.id === b.dataset.jcount);
-    const v = (J().counters[c.id] ?? c.min) + Number(b.dataset.delta);
+    const v = (J().counters[c.id] ?? (c.faith ? 0 : c.min)) + Number(b.dataset.delta);
     J().counters[c.id] = clamp(v, c.min, c.max); saveJournal(); renderPanel();
     return;
   }
@@ -2106,10 +2174,10 @@ function ourFactions() {
   const test = PROFILE_RACE[themeId()];
   return test ? new Set(D().factions.filter(test).map(f => f.id)) : new Set();
 }
-function flair(level, worlds, gates, box, scale = 1) {
+function flair(level, worlds, gates, box, scale = 1, extra = {}) {
   if (!MOTION || !PROFILE_RACE[themeId()]) return '';
   const T = theme().chart;
-  return flairSVG({ theme: themeId(), accent: T.accent, accent2: T.sunRays, level, worlds, gates, box, scale });
+  return flairSVG({ theme: themeId(), accent: T.accent, accent2: T.sunRays, level, worlds, gates, box, scale, ...extra });
 }
 function applyTheme(id, { announce = false } = {}) {
   setTheme(id);

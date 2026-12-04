@@ -140,17 +140,46 @@ function crackles(box, r, accent) {
   return o;
 }
 
+/* ---------- Imperium ---------- */
+// A small transport shuttling along a lane between two held worlds, engine glowing.
+function shuttle(x1, y1, x2, y2, r, accent, scale) {
+  const len = Math.hypot(x2 - x1, y2 - y1), dur = Math.max(8, len / 22) * (0.8 + r() * 0.4), begin = -(r() * dur);
+  const path = `M${f1(x1)} ${f1(y1)}L${f1(x2)} ${f1(y2)}L${f1(x1)} ${f1(y1)}`;
+  const s = 1.1 * scale;
+  return `<g opacity=".95">
+    <g><circle cx="${f1(-6 * s)}" r="${f1(2.4 * s)}" fill="#ffb44a" opacity=".85" filter="url(#glow)"><animate attributeName="opacity" values=".5;1;.6;.9;.5" dur="0.9s" repeatCount="indefinite"/></circle>
+      <path d="M${f1(7 * s)} 0L${f1(-4 * s)} ${f1(-3.4 * s)}L${f1(-2 * s)} 0L${f1(-4 * s)} ${f1(3.4 * s)}Z" fill="#c9b48a" stroke="#1a140e" stroke-width="${f1(0.8 * s)}"/>
+      <animateMotion path="${path}" rotate="auto" dur="${f1(dur)}s" begin="${f1(begin)}s" repeatCount="indefinite"/></g>
+  </g>`;
+}
+// Targeting brackets that lock onto a world, flash a readout and let go.
+function reticle(x, y, R, r, color) {
+  const dur = 9 + r() * 6, begin = -(r() * dur), a = R * 0.55, b = R * 0.22;
+  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => `M${f1(sx * a)} ${f1(sy * (a - b))}V${f1(sy * a)}H${f1(sx * (a - b))}`).join('');
+  return `<g transform="translate(${f1(x)} ${f1(y)})" opacity="0">
+    <g><path d="${corners}" fill="none" stroke="${color}" stroke-width="1.6"/>
+      <animateTransform attributeName="transform" type="scale" values="1.8;1;1;1" keyTimes="0;.12;.9;1" dur="${f1(dur)}s" begin="${f1(begin)}s" repeatCount="indefinite"/></g>
+    <text y="${f1(-a - 6)}" text-anchor="middle" class="reticle-text" fill="${color}">TARGET IDENTIFIED</text>
+    <animate attributeName="opacity" values="0;0;1;.85;1;0;0" keyTimes="0;.5;.55;.62;.7;.8;1" dur="${f1(dur)}s" begin="${f1(begin)}s" repeatCount="indefinite"/>
+  </g>`;
+}
+
 /**
  * Flavour layer for the current map.
  * ctx: { theme: 'necron'|'drukhari'|..., accent, accent2, level, worlds: [{x, y, id}], gates: [{x, y, id}], box, scale }
  * worlds = places held by the profile's own faction; gates = portal pins.
  */
 export function flairSVG(ctx) {
-  const { theme, accent, accent2, worlds = [], gates = [], box, scale = 1, level } = ctx;
-  if (theme !== 'necron' && theme !== 'drukhari') return '';
+  const { theme, accent, accent2, worlds = [], gates = [], box, scale = 1, level, lanes = [], targets = [] } = ctx;
+  if (theme !== 'necron' && theme !== 'drukhari' && theme !== 'original') return '';
   const r = rand(`${theme}|${level}|${worlds.map(w => w.id).join(',')}`);
   const R = level === 'planet' ? 14 : level === 'system' ? 40 : 44;
   let o = '<g class="flair" pointer-events="none" aria-hidden="true">';
+  if (theme === 'original') {
+    for (const l of lanes.slice(0, 10)) o += shuttle(l[0], l[1], l[2], l[3], r, accent, scale);
+    for (const t of targets.slice(0, 4)) o += reticle(t.x, t.y, level === 'planet' ? 22 : 60, r, '#e0523a');
+    return o + '</g>';
+  }
   if (theme === 'necron') {
     if (box && level !== 'planet') o += dataPulses(box, r, accent);
     for (const w of worlds) o += (level === 'planet' ? '' : pulse(w.x, w.y, R, r, accent)) + glyphHalo(w.x, w.y, R, r, accent, level === 'planet' ? 0.6 : 1.2, level === 'planet' ? 1 : 4);
@@ -165,6 +194,7 @@ export function flairSVG(ctx) {
 
 // Which factions count as "ours" for each profile: by race from the catalogue, id or name.
 export const PROFILE_RACE = {
+  original: f => ['imperium', 'marines'].includes(f.race) || /imperi|astartes|space ?marine|guard/i.test(f.id) || /imperi|astartes|space ?marine|guard/i.test(f.name),
   necron: f => f.race === 'necrons' || /necron/i.test(f.id) || /necron/i.test(f.name),
   drukhari: f => f.race === 'drukhari' || /drukhari|dark ?eldar/i.test(f.id) || /drukhari|dark ?eldar/i.test(f.name),
 };

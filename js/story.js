@@ -5,19 +5,19 @@ const OBJECTIVE_STATES = ['Secret', 'In progress', 'Achieved', 'Failed'];
 
 export const STORY = {
   original: {
-    title: "Commander's Journal",
-    intro: 'Your private campaign notebook: aims, grudges and loose threads. Only you see it.',
+    title: 'Regimental Logbook',
+    intro: 'Orders, grudges and loose threads, written by candle-light. Sealed for your eyes only.',
     counters: [
-      { id: 'renown', label: 'Renown', tip: 'Glory and reputation earned so far', min: 0, max: 20 },
-      { id: 'supplies', label: 'Supplies', tip: 'Materiel left for the campaign', min: 0, max: 20 },
+      { id: 'faith', label: 'Faith in the Emperor', tip: 'Rises with every victory and falls with every defeat. Use the buttons for story events.', min: -10, max: 10, faith: true },
+      { id: 'renown', label: 'Honours', tip: 'Commendations and glory earned so far', min: 0, max: 20 },
     ],
     worlds: {
-      id: 'holdings', title: 'Key worlds', tip: 'Worlds that matter to your plans',
-      states: ['Watched', 'Contested', 'Secured', 'Lost'],
+      id: 'holdings', title: 'Worlds under protection', tip: 'Worlds you have sworn to hold or retake',
+      states: ['Watched', 'Contested', 'Fortified', 'Lost'],
     },
-    objectives: { title: 'Objectives', tip: 'What you are secretly trying to achieve', states: OBJECTIVE_STATES },
-    rivals: { title: 'Rivalries', tip: 'Who you have a score to settle with', heat: ['Wary', 'Bitter', 'Sworn enemies'] },
-    hooks: { title: 'Story threads', tip: 'Plot hooks, rumours and ideas for future battles' },
+    objectives: { one: 'sealed order', title: 'Sealed orders', tip: 'Orders only you have read', states: ['Sealed', 'Underway', 'Accomplished', 'Failed'] },
+    rivals: { one: 'sworn enemy', title: 'Sworn enemies', tip: 'Foes you have vowed to bring down', heat: ['Under watch', 'Condemned', 'Purge on sight'] },
+    hooks: { title: 'Field notes', tip: 'Rumours, intercepted signals and plans for future battles' },
   },
 
   necron: {
@@ -32,8 +32,8 @@ export const STORY = {
       states: ['Dormant', 'Stirring', 'Awakening', 'Fully awakened', 'Desecrated'],
       progress: true,
     },
-    objectives: { title: 'Directives', tip: 'Ancient directives only you know', states: ['Sealed', 'Executing', 'Fulfilled', 'Failed'] },
-    rivals: { title: 'Grudges of the ages', tip: 'Those who have defiled your worlds', heat: ['Noted', 'Condemned', 'Marked for erasure'] },
+    objectives: { one: 'directive', title: 'Directives', tip: 'Ancient directives only you know', states: ['Sealed', 'Executing', 'Fulfilled', 'Failed'] },
+    rivals: { one: 'grudge', title: 'Grudges of the ages', tip: 'Those who have defiled your worlds', heat: ['Noted', 'Condemned', 'Marked for erasure'] },
     hooks: { title: 'Echoes', tip: 'Fragments of memory, prophecy and plans for coming battles' },
   },
 
@@ -49,8 +49,8 @@ export const STORY = {
       states: ['Marked', 'Scouted', 'Raided', 'Bled dry', 'Abandoned'],
       captives: true,
     },
-    objectives: { title: 'Schemes', tip: 'Plots and ambitions kept from your allies', states: ['Hidden', 'Unfolding', 'Triumphant', 'Foiled'] },
-    rivals: { title: 'Vendettas', tip: 'Those who have earned your particular attention', heat: ['Amused', 'Offended', 'Blood debt'] },
+    objectives: { one: 'scheme', title: 'Schemes', tip: 'Plots and ambitions kept from your allies', states: ['Hidden', 'Unfolding', 'Triumphant', 'Foiled'] },
+    rivals: { one: 'vendetta', title: 'Vendettas', tip: 'Those who have earned your particular attention', heat: ['Amused', 'Offended', 'Blood debt'] },
     hooks: { title: 'Whispers', tip: 'Rumours, bargains and ideas for future raids' },
   },
 };
