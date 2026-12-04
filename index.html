@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Warmaps</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14,11 +14,12 @@
   <header id="topbar">
     <div class="brand">
       <span class="logo" aria-hidden="true"></span>
-      <div>
+      <div class="titles">
         <h1 id="title">Warmaps</h1>
         <div id="subtitle"></div>
       </div>
     </div>
+    <select id="campaign" aria-label="Campaign" hidden></select>
     <nav id="crumbs" aria-label="Map level"></nav>
     <div class="actions">
       <span id="dirty" hidden>Unsaved changes</span>
@@ -30,18 +31,19 @@
 
   <main>
     <section id="stage">
-      <svg id="map" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"></svg>
+      <svg id="map" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Campaign map"></svg>
       <div id="toolbar" hidden></div>
       <div id="palette" hidden></div>
       <div id="hint"></div>
       <div id="zoomctl">
-        <button data-zoom="in" title="Zoom in">+</button>
-        <button data-zoom="out" title="Zoom out">&minus;</button>
-        <button data-zoom="fit" title="Fit to screen">&#9635;</button>
+        <button data-zoom="in" title="Zoom in" aria-label="Zoom in">+</button>
+        <button data-zoom="out" title="Zoom out" aria-label="Zoom out">&minus;</button>
+        <button data-zoom="fit" title="Fit to screen" aria-label="Fit to screen">&#9635;</button>
       </div>
     </section>
 
     <aside id="side">
+      <button id="sheet-handle" aria-label="Show more"><span></span></button>
       <div class="tabs" role="tablist">
         <button data-tab="info" class="on">Info</button>
         <button data-tab="battles">Battles</button>

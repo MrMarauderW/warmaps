@@ -1,36 +1,73 @@
 # Warmaps
 
-An interactive map for tracking a tabletop wargame campaign: the sector and its star systems, the planets in each system, fleets and objectives, every battle fought, and who controls what.
+An interactive map for tracking tabletop wargame campaigns: the sector and its star systems, the planets in each system, fleets and objectives, every battle fought, and who controls what.
 
-Anyone with the link can view the campaign. Only invited players can edit it.
+**Live map:** https://mrmarauderw.github.io/warmaps/
 
-## Viewing
+Anyone with the link can view. Only invited players can edit.
 
-- Click a system to see who holds it, its planets and the battles fought there.
-- Double-click a system to open its map.
-- Drag to move around, scroll (or use + and −) to zoom.
-- The **Battles** and **Factions** tabs show the war so far.
+## What's on the map
+
+- **Sector map:** star systems glow in the colour of the faction that holds them. A ring split into several colours means the system is **contested** (its planets are held by different factions).
+- **System maps:** tap a system, then tap it again (or press **Open system map**) to see its planets on their orbits, each ringed in its owner's colour.
+- **Pins:** fleets, fortresses, objectives, relics, portals, hazards and notes, coloured by faction.
+- **Info tab:** who's leading, the latest turn's results, territory and the scoreboard.
+- **Battles tab:** every battle with attacker, defender, result, players and what changed hands.
+- **Factions tab:** each faction's record, plus where their fleets and other pins are. Tap one to jump to it.
+- **Several campaigns:** switch between them with the picker at the top. Archived campaigns stay viewable but can't be changed.
+
+On a phone, the panel slides up from the bottom. Tap the handle to make it bigger.
 
 ## Editing
 
-1. Click **Log in to edit** and follow the steps in the window.
+1. Press **Log in to edit** and follow the steps in the window.
 2. Use the toolbar on the left:
 
 | Tool | Key | What it does |
 |---|---|---|
-| Select | V | Click to select; drag systems, planets and pins to move them |
+| Select | V | Select things; drag systems, planets and pins to move them |
 | System | S | Click empty space to add a star system |
-| Lane | L | Click two systems to connect or disconnect them |
+| Lane | L | Click two systems to connect them |
 | Planet | P | Inside a system, click near an orbit to add a planet |
 | Pin | I | Choose an icon and a faction, then click to place it |
 | Delete | X | Click anything to remove it |
 
-   Ctrl+Z undoes and Ctrl+Y redoes.
-3. To record a battle, open the **Battles** tab and choose **Record battle**. Tick *Winner takes control* to hand the planet or system to the winner.
-4. Press **Save**. Everyone else sees the change about a minute later.
+   Ctrl+Z undoes, Ctrl+Y redoes, Ctrl+S saves and Esc cancels.
+3. Select something to change its name, owner, colour or lore in the panel on the right.
 
-## Inviting editors
+### After a game night
 
-The campaign owner adds players under the repository's **Settings → Collaborators**. Each player then logs in on the site.
+1. **Battles → Record battle.** Pick the location first. The defender is filled in with whoever holds it. Choose the result, and the form shows exactly what will change hands, for example *Tarsis Hive: Imperium → Necrons*. Untick *Winner takes control* if it shouldn't.
+2. When the turn is over, press **End turn** in the Info tab.
+3. Press **Save**. Viewers see the update within about 5 minutes.
+
+If someone else saved while you were editing, both sets of changes are combined automatically.
+
+### Campaigns
+
+From **Menu (⋯)** while editing:
+- **New campaign:** starts with an empty map, optionally with the same factions.
+- **Archive this campaign:** makes it read-only for everyone. It stays in the picker. Use **Unarchive** to reopen it.
+- **Download campaign backup** / **Restore from backup** keep a copy on your computer.
+
+## Inviting players
+
+The campaign owner adds players under the repository's **Settings → Collaborators**. They accept the invite, open the map and log in.
+
+## Run your own group's campaigns
+
+You don't need to copy anything. Create a public GitHub repository for your group (tick *Add a README file*), then open:
+
+`https://mrmarauderw.github.io/warmaps/?repo=<your-user>/<your-repo>`
+
+Log in, create your first campaign and share that link with your players. Your campaigns live only in your repository, and you always get the latest version of the map.
+
+**Who can see what:** campaign repositories are public, so anyone can read your campaign files. Your login is kept only in your own browser. Everyone uses the map hosted here, so if it ever goes away you can copy this repository and keep using the same campaign repository.
+
+Setting this up for yourself, including locking the site and the optional "Log in with GitHub" button, is covered in [SETUP.md](SETUP.md).
+
+## License
+
+[MIT](LICENSE). This covers this project's own work only. Warhammer and all related names are trademarks of Games Workshop.
 
 *Unofficial fan project. Not affiliated with or endorsed by Games Workshop.*
