@@ -1,0 +1,447 @@
+{
+  "version": 1,
+  "meta": {
+    "name": "Shroud Expanse Campaign",
+    "subtitle": "Sample data: replace with your own",
+    "turn": 4
+  },
+  "factions": [
+    {
+      "id": "necrons",
+      "name": "Necrons",
+      "color": "#3ee88b"
+    },
+    {
+      "id": "imperium",
+      "name": "Imperium",
+      "color": "#e8b84a"
+    },
+    {
+      "id": "orks",
+      "name": "Orks",
+      "color": "#d9503e"
+    }
+  ],
+  "systems": [
+    {
+      "id": "kheret",
+      "name": "Kheret",
+      "x": 330,
+      "y": 300,
+      "star": "#9ecbff",
+      "controller": "necrons",
+      "notes": "Crownworld of the dynasty. The tomb complexes woke first here.",
+      "planets": [
+        {
+          "id": "kheret-1",
+          "name": "Kheret Prime",
+          "type": "tomb",
+          "orbit": 2,
+          "angle": -30,
+          "size": 20,
+          "controller": "necrons",
+          "notes": "Throne world."
+        },
+        {
+          "id": "kheret-2",
+          "name": "Ashen Veil",
+          "type": "dead",
+          "orbit": 3,
+          "angle": 140,
+          "size": 12,
+          "controller": "necrons",
+          "notes": ""
+        },
+        {
+          "id": "kheret-3",
+          "name": "Saphrax",
+          "type": "gas",
+          "orbit": 5,
+          "angle": 60,
+          "size": 26,
+          "controller": "",
+          "notes": ""
+        }
+      ]
+    },
+    {
+      "id": "vossan",
+      "name": "Vossan Reach",
+      "x": 620,
+      "y": 180,
+      "star": "#ffd27a",
+      "controller": "necrons",
+      "notes": "",
+      "planets": [
+        {
+          "id": "vossan-1",
+          "name": "Vossan I",
+          "type": "desert",
+          "orbit": 1,
+          "angle": 200,
+          "size": 12,
+          "controller": "necrons",
+          "notes": ""
+        },
+        {
+          "id": "vossan-2",
+          "name": "Ilmaren",
+          "type": "ice",
+          "orbit": 3,
+          "angle": 20,
+          "size": 15,
+          "controller": "necrons",
+          "notes": ""
+        }
+      ]
+    },
+    {
+      "id": "tarsis",
+      "name": "Tarsis Gate",
+      "x": 560,
+      "y": 520,
+      "star": "#ffb36b",
+      "controller": "",
+      "notes": "Contested chokepoint between the tomb worlds and the Imperial line.",
+      "planets": [
+        {
+          "id": "tarsis-1",
+          "name": "Tarsis Minor",
+          "type": "volcanic",
+          "orbit": 1,
+          "angle": 90,
+          "size": 11,
+          "controller": "necrons",
+          "notes": ""
+        },
+        {
+          "id": "tarsis-2",
+          "name": "Tarsis Hive",
+          "type": "hive",
+          "orbit": 2,
+          "angle": -60,
+          "size": 18,
+          "controller": "imperium",
+          "notes": "Hive city of 3 billion."
+        },
+        {
+          "id": "tarsis-3",
+          "name": "Gorr's Rock",
+          "type": "dead",
+          "orbit": 4,
+          "angle": 170,
+          "size": 10,
+          "controller": "orks",
+          "notes": ""
+        }
+      ]
+    },
+    {
+      "id": "aurel",
+      "name": "Aurel",
+      "x": 900,
+      "y": 420,
+      "star": "#fff1c9",
+      "controller": "imperium",
+      "notes": "Imperial sector capital.",
+      "planets": [
+        {
+          "id": "aurel-1",
+          "name": "Aurel Secundus",
+          "type": "temperate",
+          "orbit": 2,
+          "angle": 30,
+          "size": 17,
+          "controller": "imperium",
+          "notes": ""
+        },
+        {
+          "id": "aurel-2",
+          "name": "Fortis",
+          "type": "ocean",
+          "orbit": 3,
+          "angle": -120,
+          "size": 15,
+          "controller": "imperium",
+          "notes": ""
+        },
+        {
+          "id": "aurel-3",
+          "name": "Gilt Moon",
+          "type": "ice",
+          "orbit": 4,
+          "angle": 110,
+          "size": 9,
+          "controller": "imperium",
+          "notes": ""
+        }
+      ]
+    },
+    {
+      "id": "merrow",
+      "name": "Merrow",
+      "x": 1160,
+      "y": 250,
+      "star": "#ffd27a",
+      "controller": "imperium",
+      "notes": "",
+      "planets": [
+        {
+          "id": "merrow-1",
+          "name": "Merrow Agri",
+          "type": "jungle",
+          "orbit": 2,
+          "angle": 0,
+          "size": 16,
+          "controller": "imperium",
+          "notes": ""
+        }
+      ]
+    },
+    {
+      "id": "cassia",
+      "name": "Cassia Drift",
+      "x": 1000,
+      "y": 720,
+      "star": "#ff8a6b",
+      "controller": "imperium",
+      "notes": "",
+      "planets": [
+        {
+          "id": "cassia-1",
+          "name": "Cassia",
+          "type": "desert",
+          "orbit": 2,
+          "angle": 45,
+          "size": 14,
+          "controller": "imperium",
+          "notes": ""
+        },
+        {
+          "id": "cassia-2",
+          "name": "Drift Station",
+          "type": "dead",
+          "orbit": 3,
+          "angle": -150,
+          "size": 8,
+          "controller": "",
+          "notes": ""
+        }
+      ]
+    },
+    {
+      "id": "grukk",
+      "name": "Grukk's Maw",
+      "x": 1320,
+      "y": 620,
+      "star": "#ff8a6b",
+      "controller": "orks",
+      "notes": "Ork Waaagh! staging ground.",
+      "planets": [
+        {
+          "id": "grukk-1",
+          "name": "Da Big Scrap",
+          "type": "volcanic",
+          "orbit": 2,
+          "angle": 80,
+          "size": 19,
+          "controller": "orks",
+          "notes": ""
+        },
+        {
+          "id": "grukk-2",
+          "name": "Teef",
+          "type": "desert",
+          "orbit": 3,
+          "angle": -40,
+          "size": 11,
+          "controller": "orks",
+          "notes": ""
+        }
+      ]
+    },
+    {
+      "id": "skorn",
+      "name": "Skorn",
+      "x": 1430,
+      "y": 360,
+      "star": "#ffb36b",
+      "controller": "orks",
+      "notes": "",
+      "planets": [
+        {
+          "id": "skorn-1",
+          "name": "Skorn",
+          "type": "dead",
+          "orbit": 2,
+          "angle": 10,
+          "size": 15,
+          "controller": "orks",
+          "notes": ""
+        }
+      ]
+    },
+    {
+      "id": "null",
+      "name": "The Null Expanse",
+      "x": 280,
+      "y": 720,
+      "star": "#9ecbff",
+      "controller": "",
+      "notes": "Uncharted. Strange readings.",
+      "planets": []
+    }
+  ],
+  "lanes": [
+    [
+      "kheret",
+      "vossan"
+    ],
+    [
+      "kheret",
+      "tarsis"
+    ],
+    [
+      "vossan",
+      "tarsis"
+    ],
+    [
+      "kheret",
+      "null"
+    ],
+    [
+      "tarsis",
+      "aurel"
+    ],
+    [
+      "vossan",
+      "aurel"
+    ],
+    [
+      "aurel",
+      "merrow"
+    ],
+    [
+      "aurel",
+      "cassia"
+    ],
+    [
+      "cassia",
+      "grukk"
+    ],
+    [
+      "merrow",
+      "skorn"
+    ],
+    [
+      "grukk",
+      "skorn"
+    ],
+    [
+      "null",
+      "cassia"
+    ]
+  ],
+  "pins": [
+    {
+      "id": "pin-1",
+      "scope": "sector",
+      "x": 740,
+      "y": 470,
+      "icon": "fleet",
+      "faction": "necrons",
+      "label": "Harvest Fleet",
+      "notes": "Moving on Aurel."
+    },
+    {
+      "id": "pin-2",
+      "scope": "sector",
+      "x": 300,
+      "y": 840,
+      "icon": "hazard",
+      "faction": "",
+      "label": "Warp storm",
+      "notes": ""
+    },
+    {
+      "id": "pin-3",
+      "scope": "sector",
+      "x": 1240,
+      "y": 470,
+      "icon": "fleet",
+      "faction": "orks",
+      "label": "Kill Kroozer",
+      "notes": ""
+    },
+    {
+      "id": "pin-4",
+      "scope": "tarsis",
+      "x": -60,
+      "y": -260,
+      "icon": "objective",
+      "faction": "",
+      "label": "Relay array",
+      "notes": "Holding it grants +1 CP next turn."
+    },
+    {
+      "id": "pin-5",
+      "scope": "kheret",
+      "x": 250,
+      "y": -200,
+      "icon": "portal",
+      "faction": "necrons",
+      "label": "Dolmen Gate",
+      "notes": ""
+    }
+  ],
+  "battles": [
+    {
+      "id": "bt-1",
+      "title": "Awakening at Ilmaren",
+      "turn": 1,
+      "date": "2026-10-10",
+      "system": "vossan",
+      "planet": "vossan-2",
+      "attacker": "necrons",
+      "defender": "imperium",
+      "winner": "attacker",
+      "notes": "Mining outpost overrun."
+    },
+    {
+      "id": "bt-2",
+      "title": "Dust Gate Skirmish",
+      "turn": 2,
+      "date": "2026-10-24",
+      "system": "tarsis",
+      "planet": "tarsis-1",
+      "attacker": "necrons",
+      "defender": "orks",
+      "winner": "attacker",
+      "notes": ""
+    },
+    {
+      "id": "bt-3",
+      "title": "Siege of Tarsis Hive",
+      "turn": 3,
+      "date": "2026-11-14",
+      "system": "tarsis",
+      "planet": "tarsis-2",
+      "attacker": "necrons",
+      "defender": "imperium",
+      "winner": "defender",
+      "notes": "The hive held. Barely."
+    },
+    {
+      "id": "bt-4",
+      "title": "Scrap at Cassia",
+      "turn": 3,
+      "date": "2026-11-21",
+      "system": "cassia",
+      "planet": "cassia-1",
+      "attacker": "orks",
+      "defender": "imperium",
+      "winner": "draw",
+      "notes": ""
+    }
+  ]
+}
