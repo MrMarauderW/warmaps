@@ -117,15 +117,27 @@ function normalize(d) {
   return d;
 }
 
-// A system belongs to a faction only when it holds every planet in it.
-// Systems without planets keep whatever owner was set by hand.
+// Gas giants and ocean worlds have no ground to hold, so nobody can claim them.
+const UNCLAIMABLE = new Set(['gas', 'ocean']);
+const claimable = p => !UNCLAIMABLE.has(p.type);
+
+// A system belongs to a faction only when it holds every claimable planet in it.
+// Systems with no claimable planets keep whatever owner was set by hand.
 function systemOwnerFrom(s) {
-  if (!s.planets.length) return s.controller || '';
-  const first = s.planets[0].controller || '';
-  return first && s.planets.every(p => p.controller === first) ? first : '';
+  const ps = s.planets.filter(claimable);
+  if (!ps.length) return s.controller || '';
+  const first = ps[0].controller || '';
+  return first && ps.every(p => p.controller === first) ? first : '';
 }
 function syncOwnership(d, logIt = false) {
   for (const s of d.systems) {
+    for (const p of s.planets) {
+      if (!claimable(p) && p.controller) {
+        if (logIt) addLog(d, `${p.name} can't be held (${p.type} world), so it's unclaimed`);
+        p.controller = '';
+        delete p.territory;
+      }
+    }
     const now = systemOwnerFrom(s);
     if ((s.controller || '') !== now) {
       if (logIt) {
@@ -735,7 +747,7 @@ function sectorSVG() {
     const start = S.laneStart === s.id ? ' lanestart' : '';
     const dots = s.planets.slice(0, 8).map((p, i) => {
       const a = (-90 + i * 45) * Math.PI / 180;
-      return `<circle class="pdot" cx="${(Math.cos(a) * 25).toFixed(1)}" cy="${(Math.sin(a) * 25).toFixed(1)}" r="2.6" fill="${esc(fColor(p.controller))}"/>`;
+      return claimable(p) ? `<circle class="pdot" cx="${(Math.cos(a) * 25).toFixed(1)}" cy="${(Math.sin(a) * 25).toFixed(1)}" r="2.6" fill="${esc(fColor(p.controller))}"/>` : `<circle class="pdot" cx="${(Math.cos(a) * 25).toFixed(1)}" cy="${(Math.sin(a) * 25).toFixed(1)}" r="2" fill="none" stroke="${esc(NEUTRAL)}" stroke-width="1"/>`;
     }).join('');
     return `<g class="system${sel}${start}" data-kind="system" data-id="${esc(s.id)}" transform="translate(${s.x} ${s.y}) scale(${sc})"><title>${esc(s.name)}: ${S.edit ? TIPS.editSystem : TIPS.viewSystem}</title>
       <circle class="hit" r="${Math.max(34, 22 * S.k / sc)}"/>
@@ -779,7 +791,7 @@ function systemSVG() {
     return `<g class="planet${sel}" data-kind="planet" data-id="${esc(p.id)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${sc})"><title>${esc(p.name)}: ${S.edit ? TIPS.editPlanet : TIPS.viewPlanet}</title>
       <circle class="hit" r="${Math.max(sz + 14, 22 * S.k / sc)}"/>
       <circle class="selring" r="${sz + 12}"/>
-      ${ctl ? `<circle class="ctl" r="${sz + 6}" stroke="${esc(ctl.color)}"/>` : ''}
+      ${ctl ? `<circle class="ctl" r="${sz + 6}" stroke="${esc(ctl.color)}"/>` : claimable(p) ? '' : `<circle class="noclaim" r="${sz + 6}"/>`}
       <circle r="${sz}" fill="url(#pl-${PLANET_TYPES[p.type] ? p.type : 'dead'})" stroke="#1a140e" stroke-width="2"/>
       <text class="label" y="${sz + 26}">${esc(p.name)}</text>
       ${badge(battlesAt(s.id, p.id).length, sz + 8, -sz - 6)}
@@ -890,7 +902,7 @@ function renderToolbar() {
   tb.hidden = !S.edit;
   pal.hidden = !(S.edit && (S.tool === 'pin' || S.tool === 'paint'));
   if (S.edit) {
-    const tools = TOOLS.filter(t => t.levels.includes(S.level));
+    const tools = TOOLS.filter(t => t.levels.includes(S.level) && !(t.id === 'paint' && curPlanet() && !claimable(curPlanet())));
     if (!tools.some(t => t.id === S.tool)) S.tool = 'select';
     tb.innerHTML = tools.map(t => `<button data-tool="${t.id}" class="${S.tool === t.id ? 'on' : ''}" title="${t.title} (${t.key.toUpperCase()})">${icon(t.icon, 20)}<span>${t.label}</span></button>`).join('')
       + '<span class="div"></span>'
@@ -1018,7 +1030,7 @@ function panelSystem(s) {
   if (S.level === 'sector') h += `<button class="primary block" data-open="${esc(s.id)}" title="See this system's planets and pins">Open system map ›</button>`;
   h += `<h3>Planets (${s.planets.length})</h3>`;
   h += s.planets.length
-    ? '<ul class="list">' + [...s.planets].sort((a, b) => (a.orbit || 0) - (b.orbit || 0)).map(p => `<li><a href="#" data-goto="${esc(s.id)}" data-planet="${esc(p.id)}">${esc(p.name)} <span class="muted small">${esc(p.type || '')}</span></a>${chip(p.controller)}</li>`).join('') + '</ul>'
+    ? '<ul class="list">' + [...s.planets].sort((a, b) => (a.orbit || 0) - (b.orbit || 0)).map(p => `<li><a href="#" data-goto="${esc(s.id)}" data-planet="${esc(p.id)}">${esc(p.name)} <span class="muted small">${esc(p.type || '')}</span></a>${claimable(p) ? chip(p.controller) : '<span class="muted small">unclaimable</span>'}</li>`).join('') + '</ul>'
     : `<p class="muted small">No planets yet.${S.edit ? ' Open the system map and use the Planet tool.' : ''}</p>`;
   const pins = D().pins.filter(p => p.scope === s.id);
   if (pins.length) h += `<h3>Also here</h3><ul class="list">${pins.map(p => `<li><a href="#" data-pin="${esc(p.id)}">${icon(p.icon, 15)} ${esc(p.label || ICONS[p.icon]?.label)}</a>${p.faction ? chip(p.faction) : ''}</li>`).join('')}</ul>`;
@@ -1032,12 +1044,12 @@ function panelPlanet(s, p) {
   const t = `planet:${s.id}:${p.id}`;
   let h = '';
   if (S.edit) {
-    h += `<h2>Planet</h2>${field('Name', inp(t, 'name', p.name))}${field('Controlled by', sel(t, 'controller', factionOptions(p.controller)))}`
+    h += `<h2>Planet</h2>${field('Name', inp(t, 'name', p.name))}${claimable(p) ? field('Controlled by', sel(t, 'controller', factionOptions(p.controller))) : '<p class="muted small"><span class="tag">Unclaimable</span> No ground to hold: gas giants and ocean worlds can\'t be owned.</p>'}`
       + field('Type', sel(t, 'type', Object.keys(PLANET_TYPES).map(k => `<option ${k === p.type ? 'selected' : ''}>${k}</option>`).join('')))
       + `<div class="grid2">${field('Orbit', inp(t, 'orbit', p.orbit || 1, 'type="number" min="1" max="12" data-type="number"'))}${field('Size', inp(t, 'size', p.size || 14, 'type="range" min="6" max="34" data-type="number"'))}</div>`
       + field('Notes / lore', area(t, 'notes', p.notes));
   } else {
-    h += `<h2>${esc(p.name)}</h2><div class="row">${chip(p.controller)}<span class="muted">${esc(p.type || '')} world in ${esc(s.name)}</span></div>${notes(p.notes)}`;
+    h += `<h2>${esc(p.name)}</h2><div class="row">${claimable(p) ? chip(p.controller) : '<span class="tag" title="No ground to hold: nobody can own it">Unclaimable</span>'}<span class="muted">${esc(p.type || '')} world in ${esc(s.name)}</span></div>${notes(p.notes)}`;
   }
   h += `<button class="primary block" data-openplanet="${esc(p.id)}" data-sys="${esc(s.id)}" title="See this planet's surface: terrain, cities, ruins and more">Open planet map ›</button>`;
   const bs = battlesAt(s.id, p.id);
@@ -1071,13 +1083,13 @@ function panelPlanetMap(p) {
   const map = planetMap(p), sm = summary(map), s = curSys();
   const t = `planet:${s.id}:${p.id}`;
   const size = p.mapSize || defaultMapSize(p);
-  let h = `<h2>${esc(p.name)}</h2><div class="row">${chip(p.controller)}<span class="muted">${esc(p.type || '')} world · ${size} (${MAP_SIZES[size]}×${MAP_SIZES[size]} hexes)</span></div>`;
+  let h = `<h2>${esc(p.name)}</h2><div class="row">${claimable(p) ? chip(p.controller) : '<span class="tag">Unclaimable</span>'}<span class="muted">${esc(p.type || '')} world · ${size} (${MAP_SIZES[size]}×${MAP_SIZES[size]} hexes)</span></div>`;
   if (S.sel?.kind === 'hex') {
     const tile = map.tiles[S.sel.r * map.n + S.sel.q];
     const holder = (p.territory || {})[`${S.sel.q},${S.sel.r}`];
     h += `<section class="card"><h3>Hex ${S.sel.q + 1}, ${S.sel.r + 1}</h3><div class="row"><span class="sw-mini" style="background:${TERRAIN[tile.terrain]?.color}"></span>${esc(TERRAIN[tile.terrain]?.name || tile.terrain)}${tile.feature ? ` · <strong>${esc(FEATURES[tile.feature].name)}</strong>` : ''}</div>${faction(holder) ? `<div class="row">Held by ${chip(holder)}</div>` : ''}</section>`;
   }
-  if (S.edit) h += '<p class="muted small">Use the <strong>Territory</strong> tool on the left to paint who holds which ground.</p>';
+  if (S.edit) h += claimable(p) ? '<p class="muted small">Use the <strong>Territory</strong> tool on the left to paint who holds which ground.</p>' : '<p class="muted small">Nobody can hold ground here, so there\'s no Territory tool on this world.</p>';
   const terr = summary(map, p.territory || {});
   if (terr.held.length) {
     h += '<h3>Ground held</h3><div class="bar">' + terr.held.map(x => `<span style="flex:${x.count};background:${esc(fColor(x.fid))}" title="${esc(fName(x.fid))}: ${x.pct}%"></span>`).join('')
@@ -1113,8 +1125,8 @@ function panelInfo() {
 function controlTarget(b) {
   const s = sys(b.system);
   if (!s) return null;
-  if (b.planet) { const p = s.planets.find(x => x.id === b.planet); return p ? { obj: p, name: p.name } : null; }
-  if (s.planets.length) return null; // a system with planets changes hands planet by planet
+  if (b.planet) { const p = s.planets.find(x => x.id === b.planet); return p && claimable(p) ? { obj: p, name: p.name } : null; }
+  if (s.planets.some(claimable)) return null; // a system with planets changes hands planet by planet
   return { obj: s, name: s.name };
 }
 function battlePreview(b) {
@@ -1122,7 +1134,9 @@ function battlePreview(b) {
   if (!b.winner) return '<p class="preview warn">Pick the result to see what changes hands.</p>';
   if (b.winner === 'draw') return '<p class="preview muted">Draw: control won\'t change.</p>';
   const t = controlTarget(b);
-  if (!t) return sys(b.system)?.planets.length ? '<p class="preview muted">A battle in space doesn\'t take planets. Pick the planet to change who holds it.</p>' : '<p class="preview muted">No location picked: control won\'t change.</p>';
+  const bp = sys(b.system)?.planets.find(x => x.id === b.planet);
+  if (bp && !claimable(bp)) return `<p class="preview muted">${esc(bp.name)} is a ${esc(bp.type)} world with no ground to hold, so nobody can claim it.</p>`;
+  if (!t) return sys(b.system)?.planets.some(claimable) ? '<p class="preview muted">A battle in space doesn\'t take planets. Pick the planet to change who holds it.</p>' : '<p class="preview muted">No location picked: control won\'t change.</p>';
   const to = b[b.winner], from = t.obj.controller || '';
   if (to === from) return `<p class="preview muted">${esc(t.name)} stays ${esc(fName(to))}.</p>`;
   const outsider = from && from !== b.attacker && from !== b.defender;
@@ -1138,7 +1152,7 @@ function battleForm() {
     ${field('Title', `<input name="title" value="${esc(b.title)}" placeholder="e.g. Siege of the Dust Gate" required>`)}
     ${field('Date', `<input name="date" type="date" value="${esc(b.date)}">`)}
     ${field('System', `<select name="system"><option value="">—</option>${D().systems.map(x => `<option value="${esc(x.id)}" ${x.id === b.system ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`)}
-    ${field('Planet', `<select name="planet"><option value="">— in space / whole system</option>${planets.map(x => `<option value="${esc(x.id)}" ${x.id === b.planet ? 'selected' : ''}>${esc(x.name)} (${esc(fName(x.controller))})</option>`).join('')}</select>`)}
+    ${field('Planet', `<select name="planet"><option value="">— in space / whole system</option>${planets.map(x => `<option value="${esc(x.id)}" ${x.id === b.planet ? 'selected' : ''}>${esc(x.name)} (${claimable(x) ? esc(fName(x.controller)) : 'unclaimable'})</option>`).join('')}</select>`)}
     <div class="grid2">${field('Attacker', `<select name="attacker">${fopts(b.attacker)}</select>`)}${field('Defender', `<select name="defender">${fopts(b.defender)}</select>`)}</div>
     ${b.attacker && b.attacker === b.defender ? '<p class="preview warn">Attacker and defender are the same faction.</p>' : ''}
     ${field('Result', `<select name="winner"><option value="" ${!b.winner ? 'selected' : ''}>— choose the result —</option><option value="attacker" ${b.winner === 'attacker' ? 'selected' : ''}>${esc(fName(b.attacker))} (attacker) won</option><option value="defender" ${b.winner === 'defender' ? 'selected' : ''}>${esc(fName(b.defender))} (defender) won</option><option value="draw" ${b.winner === 'draw' ? 'selected' : ''}>Draw</option></select>`)}
@@ -1181,6 +1195,20 @@ function panelFactions() {
   return h;
 }
 
+// The faction you play follows your UI profile: the Necron profile plays the Necron faction, etc.
+// Only the Original profile (or a campaign with several matching factions) asks you to choose.
+function profileFactions() {
+  const test = PROFILE_RACE[themeId()];
+  return test ? D().factions.filter(test) : null;
+}
+function myFaction() {
+  const matches = profileFactions();
+  if (matches) {
+    const chosen = J().myFaction;
+    return matches.find(f => f.id === chosen)?.id || matches[0]?.id || '';
+  }
+  return journal.myFaction && faction(journal.myFaction) ? journal.myFaction : '';
+}
 function allPlanets() {
   return D().systems.flatMap(s => s.planets.map(p => ({ key: `${s.id}/${p.id}`, s, p })));
 }
@@ -1201,12 +1229,20 @@ function headToHead(me_, them) {
   return r;
 }
 function panelStory() {
-  const T = STORY[themeId()] || STORY.original, j = J(), my = journal.myFaction;
+  const T = STORY[themeId()] || STORY.original, j = J(), my = myFaction(), matches = profileFactions();
   const opt = (list, cur) => list.map(v => `<option ${v === cur ? 'selected' : ''}>${esc(v)}</option>`).join('');
   const del = path => `<button class="icon danger" data-jdel="${path}" title="Remove">${icon('trash', 14)}</button>`;
   let h = `<h2>${esc(T.title)}</h2><p class="muted">${esc(T.intro)}</p>`;
   h += `<p class="private">${icon('note', 14)} Saved only in this browser, for this campaign. Not shared and not saved to GitHub.</p>`;
-  h += field('I play', `<select data-jpath="myFaction" title="Your faction: used for your rivalries and to suggest your worlds"><option value="">Choose your faction…</option>${D().factions.map(f => `<option value="${esc(f.id)}" ${f.id === my ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select>`);
+  if (matches && matches.length === 1) {
+    h += `<div class="field"><span>Playing as</span><div class="row">${chip(my)}<span class="muted small">set by your ${esc(THEMES[themeId()].name)} profile</span></div></div>`;
+  } else if (matches && matches.length > 1) {
+    h += field('Playing as', `<select data-jpath="profileFaction" title="This campaign has more than one ${esc(THEMES[themeId()].name)} faction: which one is yours?">${matches.map(f => `<option value="${esc(f.id)}" ${f.id === my ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select>`);
+  } else if (matches) {
+    h += `<p class="muted small">There's no ${esc(THEMES[themeId()].name)} faction in this campaign yet, so rivalries can't show your record. Add one in the Factions tab, or switch profile.</p>`;
+  } else {
+    h += field('I play', `<select data-jpath="myFaction" title="Your faction: used for your rivalries and to suggest your worlds"><option value="">Choose your faction…</option>${D().factions.map(f => `<option value="${esc(f.id)}" ${f.id === my ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select>`);
+  }
 
   // counters
   h += '<div class="counters">' + T.counters.map(c => {
@@ -1897,6 +1933,7 @@ $('#import-file').addEventListener('change', async e => {
 
 function setJ(path, value) {
   if (path === 'myFaction') { journal.myFaction = value; saveJournal(); return; }
+  if (path === 'profileFaction') { J().myFaction = value; saveJournal(); return; }
   const parts = path.split('.');
   let o = J();
   for (let i = 0; i < parts.length - 1; i++) o = o[parts[i]];
@@ -2000,7 +2037,7 @@ panel.addEventListener('click', e => {
   }
   if (b.dataset.jheld !== undefined) {
     const have = trackedPlanets();
-    allPlanets().filter(x => x.p.controller === journal.myFaction && !have.has(x.key)).forEach(x => J().worlds.push({ planet: x.key, state: '', note: '' }));
+    allPlanets().filter(x => x.p.controller === myFaction() && !have.has(x.key)).forEach(x => J().worlds.push({ planet: x.key, state: '', note: '' }));
     saveJournal(); renderPanel(); renderMap();
     return;
   }
