@@ -192,7 +192,7 @@ dialog summary { cursor: pointer; color: var(--accent); }
 #campaign { width: auto; max-width: 340px; background: var(--panel-2); }
 
 /* panel additions */
-.headline { font-size: 16px; margin: 10px 0; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.headline { font-size: 16px; margin: 10px 0; line-height: 1.9; }
 .summary { border-color: #2c3f5c; }
 .summary ul { margin: 0; padding-left: 18px; }
 .summary li { margin: 4px 0; font-size: 14px; }
@@ -257,3 +257,6 @@ dialog summary { cursor: pointer; color: var(--accent); }
   .tabs, #sheet-handle { touch-action: none; }
   #panel { padding: 10px 16px calc(24px + env(safe-area-inset-bottom)); }
 }
+
+/* hazard areas */
+.hazard { pointer-events: none; }

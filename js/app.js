@@ -3,6 +3,7 @@ import * as gh from './github.js';
 import { ICONS, PIN_ICONS, icon } from './icons.js';
 import { RACES, raceById, emblem } from './races.js';
 import { merge3 } from './merge.js';
+import { HAZARDS, DEFAULT_RADIUS, hazardType, hazardDefs, hazardSVG } from './hazards.js';
 
 /* ---------- helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -54,7 +55,7 @@ const S = {
   base: null, baseIndex: null, head: null, needsBranch: false, indexDirty: false,
   level: 'sector', systemId: null,
   sel: null, edit: false, tool: 'select',
-  pinIcon: 'fleet', pinFaction: '',
+  pinIcon: 'fleet', pinFaction: '', pinHazard: 'warp',
   laneStart: null,
   dirty: false, undo: [], redo: [], changes: [],
   tab: 'info', vb: { ...SECTOR_BOUNDS }, k: 1,
@@ -470,10 +471,12 @@ function defs() {
     <filter id="glow" x="-150%" y="-150%" width="400%" height="400%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
     <filter id="nebula" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="70"/></filter>
     <radialGradient id="corona"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset=".25" stop-color="currentColor" stop-opacity=".6"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient>
+    ${hazardDefs()}
     ${g}
   </defs>`;
 }
 
+const MOTION = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 const isPhone = () => matchMedia('(max-width: 860px)').matches;
 const sheetPx = () => (isPhone() ? ($('#side').getBoundingClientRect().height || 0) : 0);
 const TIPS = {
@@ -524,6 +527,7 @@ function sectorSVG() {
   o += `<g class="stars">${starfield('sector', -1200, -900, 4000, 2800, 650)}</g>`;
   o += '<g class="territory">' + d.systems.filter(s => faction(s.controller))
     .map(s => `<circle cx="${s.x}" cy="${s.y}" r="170" fill="url(#glow-${safeId(s.controller)})"/>`).join('') + '</g>';
+  o += '<g class="hazards">' + d.pins.filter(p => p.scope === 'sector' && p.icon === 'hazard').map(p => hazardSVG(p, p.radius || DEFAULT_RADIUS.sector, MOTION)).join('') + '</g>';
   o += '<g class="lanes">' + d.lanes.map(l => {
     const A = sys(l[0]), B = sys(l[1]);
     if (!A || !B) return '';
@@ -565,6 +569,7 @@ function systemSVG() {
   for (let i = 1; i <= maxO; i++) o += `<circle class="orbit" r="${orbitR(i)}"/>`;
   o += '</g>';
   o += `<g class="sun" style="color:${esc(s.star || '#ffd27a')}"><circle r="130" fill="url(#corona)" opacity=".55"/><circle r="38" fill="${esc(s.star || '#ffd27a')}" filter="url(#glow)"/></g>`;
+  o += '<g class="hazards">' + D().pins.filter(p => p.scope === s.id && p.icon === 'hazard').map(p => hazardSVG(p, p.radius || DEFAULT_RADIUS.system, MOTION)).join('') + '</g>';
   o += '<g class="planets">' + s.planets.map(p => {
     const R = orbitR(p.orbit || 1), a = (p.angle || 0) * Math.PI / 180;
     const x = Math.cos(a) * R, y = Math.sin(a) * R, sz = p.size || 14;
@@ -620,7 +625,7 @@ function renderTop() {
 const PIN_TIPS = {
   fleet: 'a fleet or army on the move', fortress: 'a stronghold or defended position', battle: 'an ongoing or famous fight',
   objective: 'something worth capturing', relic: 'an artefact or treasure', outpost: 'a small base or claim',
-  tomb: 'an ancient tomb or ruin', hazard: 'a warp storm or other danger', portal: 'a gate or shortcut between places', note: 'a free note for anything else',
+  tomb: 'an ancient tomb or ruin', hazard: 'a warp storm, ion storm, asteroid field or gravity rift, drawn as an area on the map', portal: 'a gate or shortcut between places', note: 'a free note for anything else',
 };
 const TOOLS = [
   { id: 'select', icon: 'cursor', label: 'Select', title: 'Select things to edit them; drag systems, planets and pins to move them', key: 'v', levels: ['sector', 'system'] },
@@ -653,7 +658,9 @@ function renderToolbar() {
       + `<button data-act="redo" title="Redo what you just undid (Ctrl+Y)" ${S.redo.length ? '' : 'disabled'}>${icon('redo', 20)}<span>Redo</span></button>`;
     if (S.tool === 'pin') {
       pal.innerHTML = PIN_ICONS.map(n => `<button data-pinicon="${n}" class="${S.pinIcon === n ? 'on' : ''}" title="${ICONS[n].label} pin: ${PIN_TIPS[n] || ''}">${icon(n, 20)}</button>`).join('')
-        + `<select id="pin-faction" title="Which faction the new pin belongs to (sets its colour)">${factionOptions(S.pinFaction, 'No faction')}</select>`;
+        + (S.pinIcon === 'hazard'
+          ? `<select id="pin-hazard" title="Which kind of hazard to place">${Object.entries(HAZARDS).map(([k, v]) => `<option value="${k}" ${k === S.pinHazard ? 'selected' : ''}>${v.label}</option>`).join('')}</select>`
+          : `<select id="pin-faction" title="Which faction the new pin belongs to (sets its colour)">${factionOptions(S.pinFaction, 'No faction')}</select>`);
     }
   }
   let h = HINTS[S.edit ? S.tool : 'view'];
@@ -789,9 +796,12 @@ function panelPin(p) {
   const t = `pin:${p.id}`;
   const near = p.scope === 'sector' && D().systems.length ? D().systems.reduce((a, s) => (Math.hypot(s.x - p.x, s.y - p.y) < Math.hypot(a.x - p.x, a.y - p.y) ? s : a)) : null;
   const locName = p.scope === 'sector' ? (near ? `In open space near ${esc(near.name)}` : 'In open space') : `In the ${esc(sys(p.scope)?.name || '?')} system`;
-  if (!S.edit) return `<h2>${icon(p.icon, 20)} ${esc(p.label || ICONS[p.icon]?.label || 'Pin')}</h2><div class="row">${p.faction ? chip(p.faction) : ''}<span class="muted">${ICONS[p.icon]?.label || ''} · ${locName}</span></div>${notes(p.notes) || '<p class="muted small">No notes.</p>'}`;
+  const hz = p.icon === 'hazard' ? HAZARDS[hazardType(p)] : null;
+  if (!S.edit) return `<h2>${icon(p.icon, 20)} ${esc(p.label || hz?.label || ICONS[p.icon]?.label || 'Pin')}</h2><div class="row">${p.faction ? chip(p.faction) : ''}<span class="muted">${esc(hz ? `${hz.label}: ${hz.tip}` : ICONS[p.icon]?.label || '')} · ${locName}</span></div>${notes(p.notes) || '<p class="muted small">No notes.</p>'}`;
   return `<h2>Pin</h2><p class="muted small">${locName}</p>${field('Label', inp(t, 'label', p.label))}${field('Faction', sel(t, 'faction', factionOptions(p.faction, 'No faction')))}`
     + field('Icon', sel(t, 'icon', PIN_ICONS.map(n => `<option value="${n}" ${n === p.icon ? 'selected' : ''}>${ICONS[n].label}</option>`).join('')))
+    + (hz ? field('Hazard', `<select data-target="${t}" data-bind="hazard" title="What kind of hazard this is">${Object.entries(HAZARDS).map(([k, v]) => `<option value="${k}" ${k === hazardType(p) ? 'selected' : ''}>${v.label}</option>`).join('')}</select>`)
+      + field('Area size', inp(t, 'radius', p.radius || (p.scope === 'sector' ? DEFAULT_RADIUS.sector : DEFAULT_RADIUS.system), 'type="range" min="40" max="420" data-type="number" title="How much of the map the hazard covers"')) : '')
     + field('Notes', area(t, 'notes', p.notes))
     + `<button class="danger block" data-del="pin" data-id="${esc(p.id)}" title="Remove this pin from the map">Delete pin</button>`;
 }
@@ -931,7 +941,8 @@ function addPlanet(pt) {
 function addPin(pt) {
   const id = uid('pin');
   const scope = S.level === 'sector' ? 'sector' : S.systemId;
-  mutate('Place pin', d => d.pins.push({ id, scope, x: Math.round(pt.x), y: Math.round(pt.y), icon: S.pinIcon, faction: S.pinFaction, label: '', notes: '' }));
+  const extra = S.pinIcon === 'hazard' ? { hazard: S.pinHazard, radius: DEFAULT_RADIUS[scope === 'sector' ? 'sector' : 'system'], label: HAZARDS[S.pinHazard].label } : { label: '' };
+  mutate(S.pinIcon === 'hazard' ? `Add ${HAZARDS[S.pinHazard].label.toLowerCase()}` : 'Place pin', d => d.pins.push({ id, scope, x: Math.round(pt.x), y: Math.round(pt.y), icon: S.pinIcon, faction: S.pinFaction, notes: '', ...extra }));
   select({ kind: 'pin', id }, true);
 }
 function addLane(a, b) {
@@ -1382,7 +1393,10 @@ $('#palette').addEventListener('click', e => {
   const b = e.target.closest('[data-pinicon]');
   if (b) { S.pinIcon = b.dataset.pinicon; renderToolbar(); }
 });
-$('#palette').addEventListener('change', e => { if (e.target.id === 'pin-faction') S.pinFaction = e.target.value; });
+$('#palette').addEventListener('change', e => {
+  if (e.target.id === 'pin-faction') S.pinFaction = e.target.value;
+  if (e.target.id === 'pin-hazard') S.pinHazard = e.target.value;
+});
 $('#crumbs').addEventListener('click', e => { if (e.target.closest('[data-go="sector"]')) goSector(); });
 $('#campaign').addEventListener('change', e => openCampaign(e.target.value));
 $('#btn-edit').addEventListener('click', () => (S.edit ? exitEdit() : enterEdit()));
@@ -1457,7 +1471,15 @@ panel.addEventListener('change', e => {
   const t = el.dataset.target, key = el.dataset.bind;
   const val = el.dataset.type === 'number' ? Number(el.value) : el.value;
   const structural = key === 'controller' || key === 'color';
-  mutate(`Edit ${objName(t)}`, d => { const o = targetObj(d, t); if (o) o[key] = val; }, { panel: structural });
+  mutate(`Edit ${objName(t)}`, d => {
+    const o = targetObj(d, t);
+    if (!o) return;
+    if (key === 'hazard') {
+      const defaults = Object.values(HAZARDS).map(h => h.label);
+      if (!o.label || defaults.includes(o.label)) o.label = HAZARDS[val].label;
+    }
+    o[key] = val;
+  }, { panel: structural || key === 'hazard' || key === 'icon' });
 });
 panel.addEventListener('input', e => {
   const el = e.target;
