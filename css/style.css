@@ -407,3 +407,14 @@ body[data-theme=original] .label { letter-spacing: .04em; }
 .faith-bar i { height: 12px; border-radius: 1px; background: #2a2014; }
 .faith-bar i.on { background: linear-gradient(180deg, #ffd27a, #c9962e); box-shadow: 0 0 5px #ffb44a66; }
 .counter.faith .row small { flex: 1; text-align: center; }
+
+/* Army picker label */
+.themepick { display: flex; align-items: center; gap: 6px; }
+.themepick span { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+/* Story window: the journal alone, centred */
+body[data-view=story] #stage, body[data-view=story] #side .tabs, body[data-view=story] #sheet-handle,
+body[data-view=story] #crumbs, body[data-view=story] #campaign, body[data-view=story] #btn-story,
+body[data-view=story] #btn-edit, body[data-view=story] #btn-save, body[data-view=story] #btn-discard,
+body[data-view=story] #dirty, body[data-view=story] #btn-menu { display: none !important; }
+body[data-view=story] main { display: block; overflow: auto; }
+body[data-view=story] #side { position: static; width: auto; max-width: 720px; margin: 0 auto; height: auto; min-height: 100%; transform: none; border: 0; box-shadow: none; }

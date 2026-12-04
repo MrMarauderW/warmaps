@@ -22,7 +22,8 @@
     <select id="campaign" aria-label="Campaign" title="Switch campaign" hidden></select>
     <nav id="crumbs" aria-label="Map level"></nav>
     <div class="actions">
-      <select id="theme" aria-label="UI profile"></select>
+      <button id="btn-story" title="Open your private story journal in its own window: objectives, rivalries, faith, plot threads. Only you see it.">Story</button>
+      <label class="themepick"><span>Army</span><select id="theme" aria-label="Army profile"></select></label>
       <span id="dirty" hidden>Unsaved changes</span>
       <button id="btn-discard" class="danger" hidden title="Throw away all unsaved changes and go back to the last save">Cancel changes</button>
       <button id="btn-save" class="primary" hidden title="Publish your changes so everyone sees them (Ctrl+S)">Save</button>
@@ -50,7 +51,6 @@
         <button data-tab="info" class="on" title="Overview, standings and details of what you select">Info</button>
         <button data-tab="battles" title="Every battle fought, newest first">Battles</button>
         <button data-tab="factions" title="Each faction's record and where their fleets are">Factions</button>
-        <button data-tab="story" title="Your private storytelling journal: objectives, rivalries, plot threads. Only you see it.">Story</button>
       </div>
       <div id="panel"></div>
     </aside>

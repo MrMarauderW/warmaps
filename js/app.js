@@ -102,6 +102,37 @@ function loadJournal() {
 }
 function saveJournal() { store.set(journalKey(), JSON.stringify(journal)); }
 const J = () => section(journal, themeId());
+
+/* ---------- story window ---------- */
+// The journal opens in its own window (?view=story). Both windows share the journal and army through
+// localStorage, and the map window sends its current campaign (unsaved edits included) over a channel.
+const STORY_VIEW = new URLSearchParams(location.search).get('view') === 'story';
+if (STORY_VIEW) { document.body.dataset.view = 'story'; S.tab = 'story'; }
+const chan = 'BroadcastChannel' in window ? new BroadcastChannel('warmaps-live') : null;
+let castTimer = 0;
+function castData() {
+  if (STORY_VIEW || !chan || !D()) return;
+  clearTimeout(castTimer);
+  castTimer = setTimeout(() => chan.postMessage({ type: 'data', key: journalKey(), data: D() }), 250);
+}
+chan?.addEventListener('message', e => {
+  const m = e.data || {};
+  if (!STORY_VIEW && m.type === 'hello' && m.key === journalKey()) castData();
+  if (STORY_VIEW && m.type === 'data' && m.key === journalKey()) { S.data = m.data; renderTop(); renderPanel(); }
+});
+window.addEventListener('storage', e => {
+  if (e.key === journalKey()) { loadJournal(); if (S.tab === 'story') renderPanel(); }
+  if (e.key === 'warmaps.theme' && e.newValue && e.newValue !== themeId()) applyTheme(e.newValue);
+});
+function openStory() {
+  const u = new URL(location.href);
+  u.searchParams.set('view', 'story');
+  if (S.slug) u.searchParams.set('c', S.slug);
+  u.hash = '';
+  const w = window.open(u.href, `warmaps-story-${S.slug || ''}`, 'width=560,height=900');
+  if (!w) toast('Your browser blocked the story window. Allow pop-ups for this site and try again.');
+  else w.focus();
+}
 function trackedPlanets() {
   return new Set(J().worlds.map(w => w.planet).filter(Boolean));
 }
@@ -886,7 +917,8 @@ function renderTop() {
   const m = D().meta;
   $('#title').textContent = m.name || 'Warmaps';
   $('#subtitle').textContent = [m.subtitle, archived() ? 'Archived' : ''].filter(Boolean).join(' · ');
-  document.title = `${m.name || 'Warmaps'} · Warmaps`;
+  document.title = STORY_VIEW ? `Story · ${m.name || 'Warmaps'}` : `${m.name || 'Warmaps'} · Warmaps`;
+  castData();
 
   const picker = $('#campaign');
   const list = [...S.index].sort((a, b) => (a.status === 'archived') - (b.status === 'archived') || String(b.created).localeCompare(String(a.created)));
@@ -1367,6 +1399,7 @@ function renderPanel() {
 
 function render() {
   if (!D()) return;
+  if (STORY_VIEW) { renderTop(); renderPanel(); return; }
   renderTop(); renderMap(); renderToolbar(); renderPanel();
 }
 
@@ -2185,10 +2218,11 @@ function applyTheme(id, { announce = false } = {}) {
   store.set('warmaps.theme', themeId());
   const t = $('#theme');
   t.innerHTML = themeIds.map(k => `<option value="${k}" ${k === themeId() ? 'selected' : ''} title="${esc(THEMES[k].tip)}">${esc(THEMES[k].name)}</option>`).join('');
-  t.title = `UI profile: ${THEMES[themeId()].tip}. Only changes how things look, for you.`;
+  t.title = `Your army: ${THEMES[themeId()].tip}. Changes the look and your Story journal, only for you.`;
   if (D()) render();
   if (announce) toast(`${THEMES[themeId()].name} profile. Only your view changes; the campaign stays the same for everyone.`);
 }
+$('#btn-story').addEventListener('click', openStory);
 $('#theme').addEventListener('change', e => applyTheme(e.target.value, { announce: true }));
 applyTheme(store.get('warmaps.theme') || 'original');
 
@@ -2212,5 +2246,6 @@ applyTheme(store.get('warmaps.theme') || 'original');
     if (hp && sys(hs).planets.some(p => p.id === hp)) { S.level = 'planet'; S.planetId = hp; }
   }
   render();
+  if (STORY_VIEW) { chan?.postMessage({ type: 'hello', key: journalKey() }); return; }
   fit();
 })();
