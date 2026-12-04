@@ -2,6 +2,7 @@ import { siteInfo, dataInfo } from './config.js';
 import * as gh from './github.js';
 import { ICONS, PIN_ICONS, icon, iconD } from './icons.js';
 import { THEMES, themeIds, theme, themeId, setTheme } from './themes.js';
+import { flairSVG, PROFILE_RACE } from './flair.js';
 import { RACES, raceById, emblem } from './races.js';
 import { merge3 } from './merge.js';
 import { MAP_SIZES, TERRAIN, FEATURES, generatePlanet, planetSVG, mapDefs, mapBounds, hexAt, hexCenter, summary, brushHexes } from './planetgen.js';
@@ -72,7 +73,16 @@ const sys = id => D().systems.find(s => s.id === id);
 const curSys = () => sys(S.systemId);
 const curPlanet = () => curSys()?.planets.find(p => p.id === S.planetId);
 const planetScope = pid => `planet:${pid}`;
-const defaultMapSize = p => ((p.size || 14) < 12 ? 'small' : (p.size || 14) < 22 ? 'medium' : 'large');
+// Each planet's map size is rolled once from its id (35% small, 45% medium, 20% large) and never changes.
+// Planets that already had a size chosen earlier keep it, so painted territory still lines up.
+function rolledSize(p) {
+  if (p.mapSize && MAP_SIZES[p.mapSize]) return p.mapSize;
+  let h = 2166136261;
+  for (const c of `size|${p.id}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  const v = ((h >>> 0) % 1000) / 1000;
+  return v < 0.35 ? 'small' : v < 0.8 ? 'medium' : 'large';
+}
+const defaultMapSize = rolledSize;
 const mapCache = new Map();
 function planetMap(p) {
   const key = [p.id, p.type, p.orbit, p.mapSize || defaultMapSize(p), p.mapSeed || 0].join('|');
@@ -684,6 +694,12 @@ function sectorSVG() {
       ${badge(battlesAt(s.id).length, 22, -24)}
     </g>`;
   }).join('') + '</g>';
+  if (PROFILE_RACE[themeId()]) {
+    const ours = ourFactions();
+    const worlds = d.systems.filter(s => ours.has(s.controller) || s.planets.some(p => ours.has(p.controller))).map(s => ({ x: s.x, y: s.y, id: s.id }));
+    const gates = d.pins.filter(p => p.scope === 'sector' && p.icon === 'portal').map(p => ({ x: p.x, y: p.y, id: p.id }));
+    o += flair('sector', worlds, gates, sectorBox(), scaleFor());
+  }
   o += '<g class="pins">' + d.pins.filter(p => p.scope === 'sector').map(pinSVG).join('') + '</g>';
   o += chartFrame(sectorBox(), esc(d.meta.name || 'Sector').toUpperCase());
   return o;
@@ -714,6 +730,15 @@ function systemSVG() {
       ${badge(battlesAt(s.id, p.id).length, sz + 8, -sz - 6)}
     </g>`;
   }).join('') + '</g>';
+  if (PROFILE_RACE[themeId()]) {
+    const ours = ourFactions();
+    const worlds = s.planets.filter(p => ours.has(p.controller)).map(p => {
+      const R = orbitR(p.orbit || 1), a = (p.angle || 0) * Math.PI / 180;
+      return { x: Math.cos(a) * R, y: Math.sin(a) * R, id: p.id };
+    });
+    const gates = D().pins.filter(p => p.scope === s.id && p.icon === 'portal').map(p => ({ x: p.x, y: p.y, id: p.id }));
+    o += flair('system', worlds, gates, systemBox(s), clamp(S.k, 1, 3));
+  }
   o += '<g class="pins">' + D().pins.filter(p => p.scope === s.id).map(pinSVG).join('') + '</g>';
   o += chartFrame(systemBox(s), esc(s.name).toUpperCase());
   return o;
@@ -727,6 +752,16 @@ function planetLevelSVG() {
   o += `<g class="stars">${starfield('planet', -1600, -1200, 3200, 2400, 300)}</g>`;
   const pb = mapBounds(map.n);
   o += planetSVG(map, { selected: S.sel?.kind === 'hex' ? S.sel : null, territory: p.territory || {}, factions: facs, overlay: theme().chart.overlay });
+  if (PROFILE_RACE[themeId()]) {
+    const ours = ourFactions();
+    let spots = Object.entries(p.territory || {}).filter(([, f]) => ours.has(f)).map(([k]) => k.split(',').map(Number));
+    if (!spots.length && ours.has(p.controller)) spots = map.tiles.filter((t, i) => i % 37 === 5).map(t => [t.q, t.r]);
+    const pick = [];
+    for (let i = 0; i < Math.min(8, spots.length); i++) pick.push(spots[Math.floor((i * 7919 + 13) % spots.length)]);
+    const worlds = pick.map(([q, r], i) => { const [x, y] = hexCenter(q, r); return { x, y, id: `${p.id}-${i}` }; });
+    const gates = D().pins.filter(x => x.scope === planetScope(p.id) && x.icon === 'portal').map(x => ({ x: x.x, y: x.y, id: x.id }));
+    o += flair('planet', worlds, gates, null, 0.6);
+  }
   o += chartFrame({ x: -14, y: -14, w: pb.w + 28, h: pb.h + 28 }, esc(p.name).toUpperCase());
   o += '<g class="pins">' + D().pins.filter(x => x.scope === planetScope(p.id)).map(pinSVG).join('') + '</g>';
   return o;
@@ -979,10 +1014,7 @@ function panelPlanetMap(p) {
     const holder = (p.territory || {})[`${S.sel.q},${S.sel.r}`];
     h += `<section class="card"><h3>Hex ${S.sel.q + 1}, ${S.sel.r + 1}</h3><div class="row"><span class="sw-mini" style="background:${TERRAIN[tile.terrain]?.color}"></span>${esc(TERRAIN[tile.terrain]?.name || tile.terrain)}${tile.feature ? ` · <strong>${esc(FEATURES[tile.feature].name)}</strong>` : ''}</div>${faction(holder) ? `<div class="row">Held by ${chip(holder)}</div>` : ''}</section>`;
   }
-  if (S.edit) {
-    h += field('Map size', `<select data-target="${t}" data-bind="mapSize" title="How detailed the surface map is. Changing it clears painted territory.">${Object.entries(MAP_SIZES).map(([k, n]) => `<option value="${k}" ${k === size ? 'selected' : ''}>${k[0].toUpperCase() + k.slice(1)} (${n}×${n})</option>`).join('')}</select>`)
-      + '<p class="muted small">Use the <strong>Territory</strong> tool on the left to paint who holds which ground.</p>';
-  }
+  if (S.edit) h += '<p class="muted small">Use the <strong>Territory</strong> tool on the left to paint who holds which ground.</p>';
   const terr = summary(map, p.territory || {});
   if (terr.held.length) {
     h += '<h3>Ground held</h3><div class="bar">' + terr.held.map(x => `<span style="flex:${x.count};background:${esc(fColor(x.fid))}" title="${esc(fName(x.fid))}: ${x.pct}%"></span>`).join('')
@@ -1771,6 +1803,15 @@ window.addEventListener('beforeunload', e => { if (S.dirty) { e.preventDefault()
 window.addEventListener('resize', applyVB);
 
 /* ---------- UI profiles ---------- */
+function ourFactions() {
+  const test = PROFILE_RACE[themeId()];
+  return test ? new Set(D().factions.filter(test).map(f => f.id)) : new Set();
+}
+function flair(level, worlds, gates, box, scale = 1) {
+  if (!MOTION || !PROFILE_RACE[themeId()]) return '';
+  const T = theme().chart;
+  return flairSVG({ theme: themeId(), accent: T.accent, accent2: T.sunRays, level, worlds, gates, box, scale });
+}
 function applyTheme(id, { announce = false } = {}) {
   setTheme(id);
   document.body.dataset.theme = themeId();

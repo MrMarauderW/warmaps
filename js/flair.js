@@ -1,0 +1,170 @@
+// Ambient flavour animations for the faction UI profiles. Purely decorative: drawn on top of the
+// map, ignore clicks, and switch off for people who turn off motion. All symbols are original.
+
+const NECRON_GLYPHS = [
+  'M0 -6V6 M-4 -2H4 M-3 6H3',
+  'M-4 -5H4L0 5Z M0 -1V2',
+  'M0 -6a3 3 0 1 0 0.01 0 M0 0V6 M-4 6H4',
+  'M-4 -6V6 M4 -6V6 M-4 0H4',
+  'M-5 5L0 -5L5 5 M-2 1H2',
+  'M0 -6L5 0L0 6L-5 0Z M0 -2V2',
+  'M-4 -6H4 M0 -6V2 M-4 2H4 M-2 6H2',
+  'M-5 0H5 M0 -5V5 M-3 -3L3 3',
+];
+const DRUKHARI_RUNES = [
+  'M0 -7C2 -2 2 2 0 7 M-4 -3L0 -1 M4 3L0 1',
+  'M-4 -6L4 6 M4 -6C1 -2 1 2 4 6',
+  'M0 -7L3 0L0 7L-3 0Z M-5 0H-3 M3 0H5',
+  'M-4 6C-4 -2 0 -6 4 -6 M0 -2L4 2',
+  'M-5 -5C0 -2 0 2 -5 5 M5 -5C0 -2 0 2 5 5',
+  'M0 -7V7 M0 -3C-3 -5 -5 -3 -5 0 M0 1C3 -1 5 1 5 4',
+];
+
+function rand(seed) {
+  let h = 2166136261;
+  for (const c of String(seed)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; };
+}
+const f1 = v => v.toFixed(1);
+
+/* ---------- Necron ---------- */
+// Glyphs that surface around a held world, rise a little and fade.
+function glyphHalo(x, y, R, r, accent, scale = 1, n = 4) {
+  let o = '';
+  for (let i = 0; i < n; i++) {
+    const a = r() * Math.PI * 2, d = R * (0.9 + r() * 0.35), dur = 11 + r() * 6, begin = -(r() * dur);
+    const gx = x + Math.cos(a) * d, gy = y + Math.sin(a) * d;
+    o += `<g transform="translate(${f1(gx)} ${f1(gy)}) scale(${scale})" opacity="0">
+      <path d="${NECRON_GLYPHS[Math.floor(r() * NECRON_GLYPHS.length)]}" fill="none" stroke="${accent}" stroke-width="1.3" stroke-linecap="square" filter="url(#glow)">
+        <animateTransform attributeName="transform" type="translate" values="0 4;0 4;0 -2;0 -6" keyTimes="0;.45;.75;1" dur="${f1(dur)}s" begin="${f1(begin)}s" repeatCount="indefinite"/>
+      </path>
+      <animate attributeName="opacity" values="0;0;.95;.8;0;0" keyTimes="0;.45;.52;.72;.85;1" dur="${f1(dur)}s" begin="${f1(begin)}s" repeatCount="indefinite"/>
+    </g>`;
+  }
+  return o;
+}
+// A slow scanning pulse spreading out from a held world.
+function pulse(x, y, R, r, accent) {
+  const dur = 7 + r() * 3, begin = -(r() * dur);
+  return `<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(R * 0.2)}" fill="none" stroke="${accent}" stroke-width="1.4" opacity="0">
+    <animate attributeName="r" values="${f1(R * 0.2)};${f1(R * 1.6)}" dur="${f1(dur)}s" begin="${f1(begin)}s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0;.55;0;0" keyTimes="0;.08;.6;1" dur="${f1(dur)}s" begin="${f1(begin)}s" repeatCount="indefinite"/>
+  </circle>`;
+}
+// Gates: a turning square frame and a breathing glow.
+function necronGate(x, y, s, accent) {
+  return `<g transform="translate(${f1(x)} ${f1(y)})">
+    <circle r="${f1(22 * s)}" fill="${accent}" opacity=".12"><animate attributeName="opacity" values=".05;.28;.05" dur="3.6s" repeatCount="indefinite"/></circle>
+    <g><rect x="${f1(-19 * s)}" y="${f1(-19 * s)}" width="${f1(38 * s)}" height="${f1(38 * s)}" fill="none" stroke="${accent}" stroke-width="1.2" stroke-dasharray="${f1(6 * s)} ${f1(4 * s)}" filter="url(#glow)"/>
+      <animateTransform attributeName="transform" type="rotate" from="0" to="90" dur="8s" repeatCount="indefinite"/></g>
+  </g>`;
+}
+// Light running along circuit traces in the backdrop.
+function dataPulses(box, r, accent) {
+  let o = '';
+  for (let i = 0; i < 7; i++) {
+    let x = box.x + r() * box.w, y = box.y + r() * box.h;
+    let d = `M${f1(x)} ${f1(y)}`;
+    for (let k = 0; k < 4; k++) {
+      const len = 60 + r() * 160;
+      if (k % 2) y += (r() < 0.5 ? -1 : 1) * len; else x += (r() < 0.5 ? -1 : 1) * len;
+      d += `L${f1(x)} ${f1(y)}`;
+    }
+    const dur = 5 + r() * 5, begin = -(r() * 12);
+    o += `<path d="${d}" fill="none" stroke="${accent}" stroke-opacity=".08" stroke-width="1.2"/>
+      <circle r="2.6" fill="${accent}" filter="url(#glow)" opacity="0">
+        <animateMotion path="${d}" dur="${f1(dur)}s" begin="${f1(begin)}s" repeatCount="indefinite"/>
+        <animate attributeName="opacity" values="0;.9;.9;0;0" keyTimes="0;.1;.55;.65;1" dur="${f1(dur)}s" begin="${f1(begin)}s" repeatCount="indefinite"/>
+      </circle>`;
+  }
+  return o;
+}
+
+/* ---------- Drukhari ---------- */
+// A slowly turning ring of barbed runes that breathes in and out.
+function runeRing(x, y, R, r, accent, scale = 1) {
+  const n = 6, dur = 50 + r() * 30;
+  let runes = '';
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    runes += `<path transform="translate(${f1(Math.cos(a) * R)} ${f1(Math.sin(a) * R)}) rotate(${f1((a * 180) / Math.PI + 90)}) scale(${scale})" d="${DRUKHARI_RUNES[Math.floor(r() * DRUKHARI_RUNES.length)]}" fill="none" stroke="${accent}" stroke-width="1.2" stroke-linecap="round"/>`;
+  }
+  const b = -(r() * 10);
+  return `<g transform="translate(${f1(x)} ${f1(y)})" opacity=".0">
+    <g>${runes}<animateTransform attributeName="transform" type="rotate" from="0" to="-360" dur="${f1(dur)}s" repeatCount="indefinite"/></g>
+    <animate attributeName="opacity" values="0;.75;.75;0;0" keyTimes="0;.2;.55;.75;1" dur="10s" begin="${f1(b)}s" repeatCount="indefinite"/>
+  </g>`;
+}
+// Shadowy wisps drifting out of a held world.
+function wisps(x, y, R, r, color) {
+  let o = '';
+  for (let i = 0; i < 2; i++) {
+    const a = r() * Math.PI * 2, L = R * (1.2 + r());
+    const ex = x + Math.cos(a) * L, ey = y + Math.sin(a) * L;
+    const cx = (x + ex) / 2 + (r() - 0.5) * L, cy = (y + ey) / 2 + (r() - 0.5) * L;
+    const path = `M${f1(x)} ${f1(y)}Q${f1(cx)} ${f1(cy)} ${f1(ex)} ${f1(ey)}`;
+    const dur = 6 + r() * 4, begin = -(r() * dur);
+    o += `<path d="M0 0c-6 -2 -12 1 -16 -3c4 1 8 -1 10 -4c-1 3 2 6 6 7z" fill="${color}" opacity="0">
+      <animateMotion path="${path}" rotate="auto" dur="${f1(dur)}s" begin="${f1(begin)}s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="0;.5;.3;0" keyTimes="0;.2;.7;1" dur="${f1(dur)}s" begin="${f1(begin)}s" repeatCount="indefinite"/>
+    </path>`;
+  }
+  return o;
+}
+// Gates: a twisting spiral of light.
+function drukhariGate(x, y, s, accent, accent2) {
+  const spiral = a => {
+    let d = '';
+    for (let t = 0; t <= 1.001; t += 0.08) { const ang = a + t * 5, rr = 24 * s * t; d += `${d ? 'L' : 'M'}${f1(Math.cos(ang) * rr)} ${f1(Math.sin(ang) * rr)}`; }
+    return d;
+  };
+  return `<g transform="translate(${f1(x)} ${f1(y)})">
+    <circle r="${f1(24 * s)}" fill="${accent}" opacity=".1"><animate attributeName="opacity" values=".04;.22;.04" dur="4.2s" repeatCount="indefinite"/></circle>
+    <g><path d="${spiral(0)}${spiral(Math.PI)}" fill="none" stroke="${accent2}" stroke-width="1.3" stroke-linecap="round" opacity=".8"/>
+      <animateTransform attributeName="transform" type="rotate" from="0" to="-360" dur="9s" repeatCount="indefinite"/></g>
+  </g>`;
+}
+// Brief violet crackles in the dark between worlds.
+function crackles(box, r, accent) {
+  let o = '';
+  for (let i = 0; i < 6; i++) {
+    let x = box.x + r() * box.w, y = box.y + r() * box.h;
+    let d = `M${f1(x)} ${f1(y)}`;
+    let a = r() * Math.PI * 2;
+    for (let k = 0; k < 5; k++) { a += (r() - 0.5) * 1.4; x += Math.cos(a) * 22; y += Math.sin(a) * 22; d += `L${f1(x)} ${f1(y)}`; }
+    const dur = 6 + r() * 6, begin = -(r() * dur);
+    o += `<path d="${d}" fill="none" stroke="${accent}" stroke-width="1.4" stroke-linejoin="round" opacity="0" filter="url(#glow)">
+      <animate attributeName="opacity" values="0;.85;0;.6;0;0" keyTimes="0;.02;.05;.07;.1;1" dur="${f1(dur)}s" begin="${f1(begin)}s" repeatCount="indefinite"/>
+    </path>`;
+  }
+  return o;
+}
+
+/**
+ * Flavour layer for the current map.
+ * ctx: { theme: 'necron'|'drukhari'|..., accent, accent2, level, worlds: [{x, y, id}], gates: [{x, y, id}], box, scale }
+ * worlds = places held by the profile's own faction; gates = portal pins.
+ */
+export function flairSVG(ctx) {
+  const { theme, accent, accent2, worlds = [], gates = [], box, scale = 1, level } = ctx;
+  if (theme !== 'necron' && theme !== 'drukhari') return '';
+  const r = rand(`${theme}|${level}|${worlds.map(w => w.id).join(',')}`);
+  const R = level === 'planet' ? 14 : level === 'system' ? 40 : 44;
+  let o = '<g class="flair" pointer-events="none" aria-hidden="true">';
+  if (theme === 'necron') {
+    if (box && level !== 'planet') o += dataPulses(box, r, accent);
+    for (const w of worlds) o += (level === 'planet' ? '' : pulse(w.x, w.y, R, r, accent)) + glyphHalo(w.x, w.y, R, r, accent, level === 'planet' ? 0.6 : 1.2, level === 'planet' ? 1 : 4);
+    for (const g of gates) o += necronGate(g.x, g.y, scale, accent);
+  } else {
+    if (box && level !== 'planet') o += crackles(box, r, accent);
+    for (const w of worlds) o += runeRing(w.x, w.y, R * 1.15, r, accent2, level === 'planet' ? 0.5 : 1.1) + (level === 'planet' ? '' : wisps(w.x, w.y, R, r, accent));
+    for (const g of gates) o += drukhariGate(g.x, g.y, scale, accent, accent2);
+  }
+  return o + '</g>';
+}
+
+// Which factions count as "ours" for each profile: by race from the catalogue, id or name.
+export const PROFILE_RACE = {
+  necron: f => f.race === 'necrons' || /necron/i.test(f.id) || /necron/i.test(f.name),
+  drukhari: f => f.race === 'drukhari' || /drukhari|dark ?eldar/i.test(f.id) || /drukhari|dark ?eldar/i.test(f.name),
+};
