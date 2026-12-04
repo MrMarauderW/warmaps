@@ -324,7 +324,7 @@ const TEXTURE = {
   ice: 'hatch-light', snow: 'hatch-light', tundra: 'grass', rock: 'stipple', band1: 'bands', band2: 'bands', band3: 'bands', band4: 'bands',
 };
 
-export function mapDefs(factions = []) {
+export function mapDefs(factions = [], chart = {}) {
   const P = (id, w, h, body) => `<pattern id="t-${id}" width="${w}" height="${h}" patternUnits="userSpaceOnUse">${body}</pattern>`;
   const fpat = factions.map(f => `<pattern id="terr-${f.safe}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="${f.color}" fill-opacity=".22"/><line x1="0" y1="0" x2="0" y2="6" stroke="${f.color}" stroke-opacity=".75" stroke-width="1.6"/></pattern>`).join('');
   return `
@@ -348,7 +348,8 @@ export function mapDefs(factions = []) {
       <feColorMatrix in="n" type="matrix" values="0 0 0 0 .42  0 0 0 0 .33  0 0 0 0 .2  0 0 0 .55 0"/>
     </filter>
     <radialGradient id="vignette" cx=".5" cy=".5" r=".72"><stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient>
-    <linearGradient id="brass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d8b46a"/><stop offset=".5" stop-color="#8a6a36"/><stop offset="1" stop-color="#c9a052"/></linearGradient>
+    <linearGradient id="brass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${chart.frameA || '#d8b46a'}"/><stop offset=".5" stop-color="${chart.frameB || '#8a6a36'}"/><stop offset="1" stop-color="${chart.frameC || '#c9a052'}"/></linearGradient>
+    <pattern id="scanlines" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="1.2" fill="#000" fill-opacity=".35"/></pattern>
     <symbol id="f-city" viewBox="0 0 20 20"><path d="M3 17V10h4v7M8 17V6l2-2 2 2v11M13 17v-7h4v7M2 17.5h16" fill="${PARCH}" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round"/><path d="M10 4V1.5" stroke="${INK}" stroke-width="1"/></symbol>
     <symbol id="f-hive" viewBox="0 0 20 20"><path d="M7 18V7l3-5 3 5v11zM4 18v-7h3M13 11h3v7M2.5 18.5h15" fill="#b9b2a2" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round"/><path d="M9 9h2M9 12h2M9 15h2" stroke="#e6c27a" stroke-width="1"/></symbol>
     <symbol id="f-ruins" viewBox="0 0 20 20"><path d="M2.5 17h15M5 17V8.5h3M6 8.5v-1.5M9.5 17v-5.5l1.5-1M14 17V8l2 1.5M15.5 17v-3" fill="none" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/><path d="M2.5 17h15M5 17V8.5h3M9.5 17v-5.5l1.5-1M14 17V8l2 1.5M15.5 17v-3" fill="none" stroke="${PARCH}" stroke-width="1" stroke-linecap="round"/></symbol>
@@ -383,12 +384,6 @@ export function planetSVG(map, opts = {}) {
     }
   }
   let o = `<g class="chart">`;
-  // frame
-  o += `<rect x="-14" y="-34" width="${(b.w + 28).toFixed(1)}" height="${(b.h + 48).toFixed(1)}" rx="3" fill="#120d08" stroke="url(#brass)" stroke-width="3"/>`;
-  o += `<rect x="-7" y="-7" width="${(b.w + 14).toFixed(1)}" height="${(b.h + 14).toFixed(1)}" fill="none" stroke="#8a6a36" stroke-width="1"/>`;
-  for (const [x, y] of [[-14, -34], [b.w + 14, -34], [-14, b.h + 14], [b.w + 14, b.h + 14]]) {
-    o += `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><rect x="-6" y="-6" width="12" height="12" fill="#120d08" stroke="url(#brass)" stroke-width="2" transform="rotate(45)"/><circle r="2" fill="#c9a052"/></g>`;
-  }
   // terrain
   o += '<g class="terrain">';
   for (const [k, paths] of Object.entries(groups)) {
@@ -434,13 +429,10 @@ export function planetSVG(map, opts = {}) {
   // aged paper + vignette
   o += `<rect x="0" y="0" width="${b.w.toFixed(1)}" height="${b.h.toFixed(1)}" filter="url(#paper)" style="mix-blend-mode:multiply" opacity=".45" pointer-events="none"/>`;
   o += `<rect x="0" y="0" width="${b.w.toFixed(1)}" height="${b.h.toFixed(1)}" fill="url(#vignette)" pointer-events="none"/>`;
-  // title cartouche + compass
-  if (opts.title) {
-    const tw = Math.min(b.w * 0.8, 40 + opts.title.length * 11);
-    o += `<g class="cartouche" transform="translate(${(b.w / 2).toFixed(1)} -20)"><path d="M${-tw / 2 - 10} 0l10 -11h${tw}l10 11l-10 11h${-tw}z" fill="#120d08" stroke="url(#brass)" stroke-width="2"/><text y="5" text-anchor="middle">${opts.title}</text></g>`;
+  if (opts.overlay) {
+    o += `<rect x="0" y="0" width="${b.w.toFixed(1)}" height="${b.h.toFixed(1)}" fill="${opts.overlay.color}" opacity="${opts.overlay.opacity}" style="mix-blend-mode:screen" pointer-events="none"/>`;
+    if (opts.overlay.scan) o += `<rect x="0" y="0" width="${b.w.toFixed(1)}" height="${b.h.toFixed(1)}" fill="url(#scanlines)" opacity=".5" pointer-events="none"/>`;
   }
-  const cr = Math.max(14, b.w * 0.045);
-  o += `<g class="compass" transform="translate(${(cr * 2).toFixed(1)} ${(b.h + 14).toFixed(1)})" opacity=".85"><circle r="${cr}" fill="#120d08" fill-opacity=".55" stroke="url(#brass)" stroke-width="1.5"/>${[0, 90, 180, 270].map(a => `<path d="M0 ${-cr * 0.95}L${cr * 0.18} 0L0 ${cr * 0.18}L${-cr * 0.18} 0Z" fill="${a === 0 ? '#c9a052' : PARCH}" stroke="${INK}" stroke-width=".6" transform="rotate(${a})"/>`).join('')}<text y="${(-cr * 1.12).toFixed(1)}" text-anchor="middle" font-size="${(cr * 0.5).toFixed(1)}">N</text></g>`;
   o += '</g>';
   if (opts.selected) o += `<path class="hexsel" d="${hexD(opts.selected.q, opts.selected.r)}"/>`;
   return o;

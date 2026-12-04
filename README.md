@@ -18,6 +18,8 @@ Anyone with the link can view. Only invited players can edit.
 - **Factions tab:** each faction's record, plus where their fleets and other pins are. Tap one to jump to it.
 - **Several campaigns:** switch between them with the picker at the top. Archived campaigns stay viewable but can't be changed.
 
+**UI profiles:** pick *Original*, *Necron* or *Drukhari* in the top bar to change how the whole site looks for you: colours, fonts, frames, backdrops and icons. The campaign itself doesn't change, and other people keep their own choice. The faction profiles are original fan-made designs, not official artwork.
+
 On a phone, the panel slides up from the bottom. Tap the handle to make it bigger.
 
 ## Editing

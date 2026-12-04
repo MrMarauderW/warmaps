@@ -1,6 +1,7 @@
 import { siteInfo, dataInfo } from './config.js';
 import * as gh from './github.js';
-import { ICONS, PIN_ICONS, icon } from './icons.js';
+import { ICONS, PIN_ICONS, icon, iconD } from './icons.js';
+import { THEMES, themeIds, theme, themeId, setTheme } from './themes.js';
 import { RACES, raceById, emblem } from './races.js';
 import { merge3 } from './merge.js';
 import { MAP_SIZES, TERRAIN, FEATURES, generatePlanet, planetSVG, mapDefs, mapBounds, hexAt, hexCenter, summary, brushHexes } from './planetgen.js';
@@ -467,44 +468,106 @@ function goToPin(p) {
 
 /* ---------- map rendering ---------- */
 const starCache = {};
-// Chart backdrop: dark aged vellum with faint stains, sepia stars and a survey grid.
+// Chart backdrop for the current UI profile: base colour, stains, decoration and stars.
 function starfield(key, x0, y0, w, h, n) {
-  if (starCache[key]) return starCache[key];
+  const T = theme().chart, ck = `${themeId()}|${key}`;
+  if (starCache[ck]) return starCache[ck];
   const r = rng(key.length * 7919 + n);
-  let out = `<rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="#15100a"/>`;
-  out += `<rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="url(#t-stipple)" opacity=".5"/>`;
-  const stains = ['#3a2a18', '#2a1f14', '#33261a', '#1f2a2a'];
+  let out = `<rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="${T.bg}"/>`;
+  out += `<rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="url(#t-stipple)" opacity="${T.decor === 'grid' ? 0.5 : 0.25}"/>`;
   for (let i = 0; i < 8; i++) {
-    out += `<circle cx="${(x0 + r() * w).toFixed(0)}" cy="${(y0 + r() * h).toFixed(0)}" r="${(200 + r() * 380).toFixed(0)}" fill="${stains[i % 4]}" opacity="${(0.35 + r() * 0.3).toFixed(2)}" filter="url(#nebula)"/>`;
+    out += `<circle cx="${(x0 + r() * w).toFixed(0)}" cy="${(y0 + r() * h).toFixed(0)}" r="${(200 + r() * 380).toFixed(0)}" fill="${T.stains[i % T.stains.length]}" opacity="${(0.35 + r() * 0.3).toFixed(2)}" filter="url(#nebula)"/>`;
   }
-  const step = 100;
-  let grid = '';
-  for (let x = Math.ceil(x0 / step) * step; x < x0 + w; x += step) grid += `M${x} ${y0}V${y0 + h}`;
-  for (let y = Math.ceil(y0 / step) * step; y < y0 + h; y += step) grid += `M${x0} ${y}H${x0 + w}`;
-  out += `<path d="${grid}" stroke="#8a6a36" stroke-opacity=".12" stroke-width="1" fill="none"/>`;
+  if (T.decor === 'grid') {
+    const step = 100;
+    let grid = '';
+    for (let x = Math.ceil(x0 / step) * step; x < x0 + w; x += step) grid += `M${x} ${y0}V${y0 + h}`;
+    for (let y = Math.ceil(y0 / step) * step; y < y0 + h; y += step) grid += `M${x0} ${y}H${x0 + w}`;
+    out += `<path d="${grid}" stroke="${T.grid}" stroke-opacity=".12" stroke-width="1" fill="none"/>`;
+  } else if (T.decor === 'circuits') {
+    // Right-angled glowing traces ending in nodes.
+    let d = '', nodes = '';
+    for (let i = 0; i < 70; i++) {
+      let x = Math.round((x0 + r() * w) / 20) * 20, y = Math.round((y0 + r() * h) / 20) * 20;
+      d += `M${x} ${y}`;
+      for (let k = 0; k < 3 + Math.floor(r() * 4); k++) {
+        const len = (2 + Math.floor(r() * 6)) * 20;
+        if (k % 2) y += (r() < 0.5 ? -1 : 1) * len; else x += (r() < 0.5 ? -1 : 1) * len;
+        d += `L${x} ${y}`;
+      }
+      nodes += `<circle cx="${x}" cy="${y}" r="3" fill="none" stroke="${T.grid}" stroke-opacity=".3"/>`;
+    }
+    out += `<path d="${d}" stroke="${T.grid}" stroke-opacity=".1" stroke-width="1.5" fill="none"/>${nodes}`;
+  } else if (T.decor === 'thorns') {
+    // Curling barbed vines.
+    let d = '';
+    for (let i = 0; i < 45; i++) {
+      const x = x0 + r() * w, y = y0 + r() * h, a = r() * Math.PI * 2, L = 80 + r() * 160;
+      const ex = x + Math.cos(a) * L, ey = y + Math.sin(a) * L, cx = (x + ex) / 2 + (r() - 0.5) * L, cy = (y + ey) / 2 + (r() - 0.5) * L;
+      d += `M${x.toFixed(0)} ${y.toFixed(0)}Q${cx.toFixed(0)} ${cy.toFixed(0)} ${ex.toFixed(0)} ${ey.toFixed(0)}`;
+      for (let k = 1; k < 4; k++) {
+        const t = k / 4, px = (1 - t) ** 2 * x + 2 * (1 - t) * t * cx + t * t * ex, py = (1 - t) ** 2 * y + 2 * (1 - t) * t * cy + t * t * ey;
+        const sa = a + (k % 2 ? 1 : -1) * 1.1;
+        d += `M${px.toFixed(0)} ${py.toFixed(0)}l${(Math.cos(sa) * 9).toFixed(0)} ${(Math.sin(sa) * 9).toFixed(0)}`;
+      }
+    }
+    out += `<path d="${d}" stroke="${T.grid}" stroke-opacity=".13" stroke-width="1.4" fill="none" stroke-linecap="round"/>`;
+  }
   for (let i = 0; i < n; i++) {
-    const s = r();
-    out += `<circle cx="${(x0 + r() * w).toFixed(1)}" cy="${(y0 + r() * h).toFixed(1)}" r="${(s < 0.93 ? 0.5 + r() * 0.8 : 1.4 + r() * 1).toFixed(2)}" fill="#e6d6b3" opacity="${(0.15 + r() * 0.45).toFixed(2)}"/>`;
+    const sz = r();
+    out += `<circle cx="${(x0 + r() * w).toFixed(1)}" cy="${(y0 + r() * h).toFixed(1)}" r="${(sz < 0.93 ? 0.5 + r() * 0.8 : 1.4 + r() * 1).toFixed(2)}" fill="${T.stars}" opacity="${(0.15 + r() * 0.45).toFixed(2)}"/>`;
   }
-  return (starCache[key] = out);
+  return (starCache[ck] = out);
 }
 
-// Brass frame, corner pieces, title plate and compass around a box of the map.
+// Frame, corner pieces, title plate and compass around a box of the map, in the profile's style.
 function chartFrame(box, title) {
-  const { x, y, w, h } = box, u = Math.max(w, h) / 100;
+  const T = theme().chart;
+  const { x, y, w, h } = box, u = Math.max(w, h) / 100, dark = T.dark;
+  const sw = v => (u * v).toFixed(2);
   let o = `<g class="frame" pointer-events="none">`;
-  o += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#120d08" stroke-width="${(u * 1.4).toFixed(1)}"/>`;
-  o += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="url(#brass)" stroke-width="${(u * 0.5).toFixed(1)}"/>`;
-  o += `<rect x="${x + u * 1.2}" y="${y + u * 1.2}" width="${w - u * 2.4}" height="${h - u * 2.4}" fill="none" stroke="#8a6a36" stroke-width="${(u * 0.15).toFixed(2)}"/>`;
-  for (const [cx, cy] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) {
-    o += `<g transform="translate(${cx} ${cy})"><rect x="${-u}" y="${-u}" width="${2 * u}" height="${2 * u}" fill="#120d08" stroke="url(#brass)" stroke-width="${(u * 0.35).toFixed(2)}" transform="rotate(45)"/><circle r="${(u * 0.35).toFixed(2)}" fill="#c9a052"/></g>`;
+  o += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="${dark}" stroke-width="${sw(1.4)}"/>`;
+  o += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="url(#brass)" stroke-width="${sw(0.5)}"${T.frame === 'tomb' ? ' filter="url(#glow)"' : ''}/>`;
+  o += `<rect x="${x + u * 1.2}" y="${y + u * 1.2}" width="${w - u * 2.4}" height="${h - u * 2.4}" fill="none" stroke="${T.frameB}" stroke-width="${sw(0.15)}"${T.frame === 'tomb' ? ` stroke-dasharray="${sw(3)} ${sw(1)}"` : ''}/>`;
+  const corners = [[x, y, 0], [x + w, y, 90], [x + w, y + h, 180], [x, y + h, 270]];
+  if (T.frame === 'tomb') {
+    // Stepped glyph blocks and a row of studs along the top edge.
+    for (const [cx, cy, rot] of corners) {
+      o += `<g transform="translate(${cx} ${cy}) rotate(${rot})"><path d="M${-u * 1.6} ${-u * 1.6}h${u * 4.2}v${u * 1.2}h${-u * 3}v${u * 3}h${-u * 1.2}z" fill="${dark}" stroke="url(#brass)" stroke-width="${sw(0.3)}"/><rect x="${-u * 0.5}" y="${-u * 0.5}" width="${u}" height="${u}" fill="${T.accent}" filter="url(#glow)"/></g>`;
+    }
+    for (let k = 1; k < 12; k++) if (k < 4 || k > 8) o += `<circle cx="${x + (w * k) / 12}" cy="${y}" r="${sw(0.45)}" fill="${T.accent}" opacity=".8"/>`;
+  } else if (T.frame === 'thorn') {
+    // Hooked blade corners and barbs along every edge.
+    for (const [cx, cy, rot] of corners) {
+      o += `<g transform="translate(${cx} ${cy}) rotate(${rot})"><path d="M${-u * 1.2} ${-u * 1.2}C${u * 2} ${-u * 2.2} ${u * 4} ${-u * 1} ${u * 5} ${u * 0.8}C${u * 3} ${-u * 0.2} ${u * 1} ${u * 0.2} ${u * 0.4} ${u * 0.4}C${u * 0.2} ${u * 1} ${-u * 0.2} ${u * 3} ${u * 0.8} ${u * 5}C${-u * 1} ${u * 4} ${-u * 2.2} ${u * 2} ${-u * 1.2} ${-u * 1.2}Z" fill="${dark}" stroke="url(#brass)" stroke-width="${sw(0.3)}"/></g>`;
+    }
+    let barbs = '';
+    const step = u * 6;
+    for (let t = x + step; t < x + w - step / 2; t += step) barbs += `M${t} ${y}l${u * 0.6} ${-u * 1.3}l${u * 0.6} ${u * 1.3}M${t} ${y + h}l${u * 0.6} ${u * 1.3}l${u * 0.6} ${-u * 1.3}`;
+    for (let t = y + step; t < y + h - step / 2; t += step) barbs += `M${x} ${t}l${-u * 1.3} ${u * 0.6}l${u * 1.3} ${u * 0.6}M${x + w} ${t}l${u * 1.3} ${u * 0.6}l${-u * 1.3} ${u * 0.6}`;
+    o += `<path d="${barbs}" fill="${T.frameB}" stroke="url(#brass)" stroke-width="${sw(0.15)}"/>`;
+  } else {
+    for (const [cx, cy] of corners) {
+      o += `<g transform="translate(${cx} ${cy})"><rect x="${-u}" y="${-u}" width="${2 * u}" height="${2 * u}" fill="${dark}" stroke="url(#brass)" stroke-width="${sw(0.35)}" transform="rotate(45)"/><circle r="${sw(0.35)}" fill="${T.accent}"/></g>`;
+    }
   }
   if (title) {
     const fs = u * 2.1, tw = Math.min(w * 0.7, title.length * fs * 0.85 + fs * 2);
-    o += `<g class="cartouche" transform="translate(${x + w / 2} ${y})"><path d="M${-tw / 2 - fs} 0l${fs} ${-fs * 1.1}h${tw}l${fs} ${fs * 1.1}l${-fs} ${fs * 1.1}h${-tw}z" fill="#120d08" stroke="url(#brass)" stroke-width="${(u * 0.35).toFixed(2)}"/><text y="${(fs * 0.36).toFixed(1)}" text-anchor="middle" style="font-size:${fs.toFixed(1)}px">${title}</text></g>`;
+    const plate = T.frame === 'tomb'
+      ? `M${-tw / 2 - fs} ${-fs * 0.5}l${fs * 0.6} ${-fs * 0.6}h${tw + fs * 0.8}l${fs * 0.6} ${fs * 0.6}v${fs}l${-fs * 0.6} ${fs * 0.6}h${-tw - fs * 0.8}l${-fs * 0.6} ${-fs * 0.6}z`
+      : T.frame === 'thorn'
+        ? `M${-tw / 2 - fs * 2.4} 0C${-tw / 2 - fs} ${-fs * 0.4} ${-tw / 2} ${-fs * 1.2} ${-tw / 2 + fs * 0.4} ${-fs * 1.1}H${tw / 2 - fs * 0.4}C${tw / 2} ${-fs * 1.2} ${tw / 2 + fs} ${-fs * 0.4} ${tw / 2 + fs * 2.4} 0C${tw / 2 + fs} ${fs * 0.4} ${tw / 2} ${fs * 1.2} ${tw / 2 - fs * 0.4} ${fs * 1.1}H${-tw / 2 + fs * 0.4}C${-tw / 2} ${fs * 1.2} ${-tw / 2 - fs} ${fs * 0.4} ${-tw / 2 - fs * 2.4} 0Z`
+        : `M${-tw / 2 - fs} 0l${fs} ${-fs * 1.1}h${tw}l${fs} ${fs * 1.1}l${-fs} ${fs * 1.1}h${-tw}z`;
+    o += `<g class="cartouche" transform="translate(${x + w / 2} ${y})"><path d="${plate}" fill="${dark}" stroke="url(#brass)" stroke-width="${sw(0.35)}"/><text y="${(fs * 0.36).toFixed(1)}" text-anchor="middle" style="font-size:${fs.toFixed(1)}px">${title}</text></g>`;
   }
   const cr = u * 3.2;
-  o += `<g class="compass" transform="translate(${x + cr * 2.2} ${y + h})" opacity=".85"><circle r="${cr}" fill="#120d08" fill-opacity=".6" stroke="url(#brass)" stroke-width="${(u * 0.3).toFixed(2)}"/>${[0, 90, 180, 270].map(a => `<path d="M0 ${-cr * 0.95}L${cr * 0.18} 0L0 ${cr * 0.18}L${-cr * 0.18} 0Z" fill="${a === 0 ? '#c9a052' : '#e6d6b3'}" stroke="#1a140e" stroke-width="${(u * 0.1).toFixed(2)}" transform="rotate(${a})"/>`).join('')}<text y="${(-cr * 1.15).toFixed(1)}" text-anchor="middle" style="font-size:${(cr * 0.5).toFixed(1)}px">N</text></g>`;
+  const needle = T.frame === 'thorn'
+    ? `M0 ${-cr * 1.05}C${cr * 0.12} ${-cr * 0.5} ${cr * 0.12} ${-cr * 0.2} 0 0C${-cr * 0.12} ${-cr * 0.2} ${-cr * 0.12} ${-cr * 0.5} 0 ${-cr * 1.05}Z`
+    : `M0 ${-cr * 0.95}L${cr * 0.18} 0L0 ${cr * 0.18}L${-cr * 0.18} 0Z`;
+  const ring = T.frame === 'tomb'
+    ? `<rect x="${-cr * 0.72}" y="${-cr * 0.72}" width="${cr * 1.44}" height="${cr * 1.44}" transform="rotate(45)" fill="${dark}" fill-opacity=".7" stroke="url(#brass)" stroke-width="${sw(0.3)}"/>`
+    : `<circle r="${cr}" fill="${dark}" fill-opacity=".6" stroke="url(#brass)" stroke-width="${sw(0.3)}"/>`;
+  o += `<g class="compass" transform="translate(${x + cr * 2.2} ${y + h})" opacity=".9">${ring}${[0, 90, 180, 270].map(a => `<path d="${needle}" fill="${a === 0 ? T.accent : T.stars}" stroke="${dark}" stroke-width="${sw(0.1)}" transform="rotate(${a})"/>`).join('')}<text y="${(-cr * 1.15).toFixed(1)}" text-anchor="middle" style="font-size:${(cr * 0.5).toFixed(1)}px">N</text></g>`;
   return o + '</g>';
 }
 function sectorBox() {
@@ -530,7 +593,7 @@ function defs() {
   }
   const facs = D().factions.map(f => ({ id: f.id, safe: safeId(f.id), color: f.color, name: f.name }));
   return `<defs>
-    ${mapDefs(facs)}
+    ${mapDefs(facs, theme().chart)}
     <filter id="glow" x="-150%" y="-150%" width="400%" height="400%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
     <filter id="nebula" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="70"/></filter>
     <radialGradient id="corona"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset=".25" stop-color="currentColor" stop-opacity=".6"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient>
@@ -556,7 +619,7 @@ function battlesAt(sysId, planetId) {
 }
 function badge(n, x, y) {
   if (!n) return '';
-  return `<g class="badge" transform="translate(${x} ${y})"><circle r="10"/><g transform="translate(-6 -6) scale(.5)" stroke="currentColor" fill="none" stroke-width="2.6" stroke-linecap="round"><path d="${ICONS.battle.d}"/></g><text x="15" y="4">${n}</text></g>`;
+  return `<g class="badge" transform="translate(${x} ${y})"><circle r="10"/><g transform="translate(-6 -6) scale(.5)" stroke="currentColor" fill="none" stroke-width="2.6" stroke-linecap="round"><path d="${iconD('battle')}"/></g><text x="15" y="4">${n}</text></g>`;
 }
 function arcPath(r, a0, a1) {
   const p = a => [Math.cos(a) * r, Math.sin(a) * r].map(v => v.toFixed(2)).join(' ');
@@ -576,10 +639,10 @@ function systemRing(s) {
 function pinSVG(p) {
   const c = fColor(p.faction), s = scaleFor();
   const sel = S.sel?.kind === 'pin' && S.sel.id === p.id ? ' sel' : '';
-  return `<g class="pin${sel}" data-kind="pin" data-id="${esc(p.id)}" transform="translate(${p.x} ${p.y}) scale(${s})" style="color:${esc(/^#[0-9a-f]{6}$/i.test(c) ? mix(c, '#000000', 0.35) : c)}"><title>${esc(p.label || ICONS[p.icon]?.label || 'Pin')}: ${S.edit ? TIPS.editPin : TIPS.viewPin}</title>
+  return `<g class="pin${sel}" data-kind="pin" data-id="${esc(p.id)}" transform="translate(${p.x} ${p.y}) scale(${s})" style="color:${esc(/^#[0-9a-f]{6}$/i.test(c) ? mix(c, ...theme().chart.pinIconMix) : c)}"><title>${esc(p.label || ICONS[p.icon]?.label || 'Pin')}: ${S.edit ? TIPS.editPin : TIPS.viewPin}</title>
     <circle class="hit" r="${Math.max(20, 22 * S.k / s)}"/>
     <circle class="pinbg" r="14"/>
-    <g transform="translate(-9 -9) scale(.75)" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${(ICONS[p.icon] || ICONS.note).d}"/></g>
+    <g transform="translate(-9 -9) scale(.75)" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${iconD(p.icon)}"/></g>
     ${p.label ? `<text class="pinlabel" y="30" style="fill:${esc(c)}">${esc(p.label)}</text>` : ''}
   </g>`;
 }
@@ -600,7 +663,7 @@ function sectorSVG() {
     return `<g class="lane${sel}" data-kind="lane" data-id="${esc(id)}"><title>Warp lane ${esc(A.name)} ↔ ${esc(B.name)}${S.edit ? ': select it, then Delete to remove it' : ''}</title>
       <line class="hit" x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}"/>
       <line class="inkline" x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}"/>
-      <line class="line${same ? '' : ' contested'}" x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}" stroke="${same ? esc(fColor(A.controller)) : '#a8916a'}"/>
+      <line class="line${same ? '' : ' contested'}" x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}" stroke="${same ? esc(fColor(A.controller)) : theme().chart.laneNeutral}"/>
     </g>`;
   }).join('') + '</g>';
   o += '<g class="systems">' + d.systems.map(s => {
@@ -616,7 +679,7 @@ function sectorSVG() {
       ${systemRing(s)}
       ${dots}
       <circle r="9.5" class="starplate"/>
-      <path d="M0 -8L1.8 -1.8L8 0L1.8 1.8L0 8L-1.8 1.8L-8 0L-1.8 -1.8Z" fill="${esc(s.star || '#ffd27a')}" stroke="#1a140e" stroke-width=".8"/>
+      <path d="${theme().chart.starGlyph}" fill="${esc(s.star || '#ffd27a')}" stroke="${theme().chart.dark}" stroke-width=".8"/>
       <text class="label" y="50">${esc(s.name)}</text>
       ${badge(battlesAt(s.id).length, 22, -24)}
     </g>`;
@@ -635,7 +698,7 @@ function systemSVG() {
   for (let i = 1; i <= maxO; i++) o += `<circle class="orbit" r="${orbitR(i)}"/>`;
   o += '</g>';
   const rays = Array.from({ length: 16 }, (_, i) => { const a = i * Math.PI / 8, r1 = 44, r2 = i % 2 ? 58 : 72; return `M${(Math.cos(a) * r1).toFixed(1)} ${(Math.sin(a) * r1).toFixed(1)}L${(Math.cos(a) * r2).toFixed(1)} ${(Math.sin(a) * r2).toFixed(1)}`; }).join('');
-  o += `<g class="sun" style="color:${esc(s.star || '#ffd27a')}"><circle r="130" fill="url(#corona)" opacity=".35"/><path d="${rays}" stroke="#c9a052" stroke-width="2.2" stroke-linecap="round"/><circle r="38" fill="${esc(s.star || '#ffd27a')}" stroke="#1a140e" stroke-width="3"/><circle r="30" fill="none" stroke="#1a140e" stroke-opacity=".5" stroke-width="1" stroke-dasharray="2 4"/></g>`;
+  o += `<g class="sun" style="color:${esc(s.star || '#ffd27a')}"><circle r="130" fill="url(#corona)" opacity=".35"/><path d="${rays}" stroke="${theme().chart.sunRays}" stroke-width="2.2" stroke-linecap="round"/><circle r="38" fill="${esc(s.star || '#ffd27a')}" stroke="#1a140e" stroke-width="3"/><circle r="30" fill="none" stroke="#1a140e" stroke-opacity=".5" stroke-width="1" stroke-dasharray="2 4"/></g>`;
   o += '<g class="hazards">' + D().pins.filter(p => p.scope === s.id && p.icon === 'hazard').map(p => hazardSVG(p, p.radius || DEFAULT_RADIUS.system, MOTION)).join('') + '</g>';
   o += '<g class="planets">' + s.planets.map(p => {
     const R = orbitR(p.orbit || 1), a = (p.angle || 0) * Math.PI / 180;
@@ -662,7 +725,9 @@ function planetLevelSVG() {
   const facs = D().factions.map(f => ({ id: f.id, safe: safeId(f.id), color: f.color, name: f.name }));
   let o = defs();
   o += `<g class="stars">${starfield('planet', -1600, -1200, 3200, 2400, 300)}</g>`;
-  o += planetSVG(map, { selected: S.sel?.kind === 'hex' ? S.sel : null, territory: p.territory || {}, factions: facs, title: esc(p.name).toUpperCase() });
+  const pb = mapBounds(map.n);
+  o += planetSVG(map, { selected: S.sel?.kind === 'hex' ? S.sel : null, territory: p.territory || {}, factions: facs, overlay: theme().chart.overlay });
+  o += chartFrame({ x: -14, y: -14, w: pb.w + 28, h: pb.h + 28 }, esc(p.name).toUpperCase());
   o += '<g class="pins">' + D().pins.filter(x => x.scope === planetScope(p.id)).map(pinSVG).join('') + '</g>';
   return o;
 }
@@ -1704,6 +1769,20 @@ document.addEventListener('keydown', e => {
 
 window.addEventListener('beforeunload', e => { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });
 window.addEventListener('resize', applyVB);
+
+/* ---------- UI profiles ---------- */
+function applyTheme(id, { announce = false } = {}) {
+  setTheme(id);
+  document.body.dataset.theme = themeId();
+  store.set('warmaps.theme', themeId());
+  const t = $('#theme');
+  t.innerHTML = themeIds.map(k => `<option value="${k}" ${k === themeId() ? 'selected' : ''} title="${esc(THEMES[k].tip)}">${esc(THEMES[k].name)}</option>`).join('');
+  t.title = `UI profile: ${THEMES[themeId()].tip}. Only changes how things look, for you.`;
+  if (D()) render();
+  if (announce) toast(`${THEMES[themeId()].name} profile. Only your view changes; the campaign stays the same for everyone.`);
+}
+$('#theme').addEventListener('change', e => applyTheme(e.target.value, { announce: true }));
+applyTheme(store.get('warmaps.theme') || 'original');
 
 /* ---------- start ---------- */
 (async function init() {

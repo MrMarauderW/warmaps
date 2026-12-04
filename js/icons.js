@@ -1,4 +1,6 @@
 // Original line icons on a 24x24 grid, drawn with stroke="currentColor".
+// UI profiles can swap any icon's drawing (see themes.js).
+import { theme } from './themes.js';
 export const ICONS = {
   // map pins
   fleet:     { label: 'Fleet',     d: 'M12 2 L19 21 L12 17 L5 21 Z' },
@@ -25,7 +27,9 @@ export const ICONS = {
 
 export const PIN_ICONS = ['fleet', 'fortress', 'battle', 'objective', 'relic', 'outpost', 'tomb', 'hazard', 'portal', 'note'];
 
+export const iconD = name => theme().icons[name] || (ICONS[name] || ICONS.note).d;
+
 export function icon(name, size = 18) {
-  const i = ICONS[name] || ICONS.note;
+  const i = { d: iconD(name) };
   return `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${i.d}"/></svg>`;
 }
