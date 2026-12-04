@@ -368,3 +368,22 @@ body[data-theme=drukhari] button.primary:hover { box-shadow: 0 0 12px #c06cff88;
 dialog .changelog { max-height: 60vh; overflow-y: auto; }
 #palette button.txt { width: auto; padding: 0 10px; font-size: 13px; }
 @media (max-width: 860px) { #toast { left: 50%; bottom: 180px; } }
+
+/* storytelling journal */
+.private { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; border: 1px dashed var(--line); border-radius: 6px; padding: 6px 8px; }
+.counters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+.counter { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.counter > span { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.counter .row { justify-content: space-between; margin: 4px 0 0; }
+.counter strong { font-family: var(--display); font-size: 22px; color: var(--accent); }
+.counter button { width: 30px; height: 30px; padding: 0; }
+.jrow { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 6px 0; display: flex; flex-direction: column; gap: 6px; }
+.jrow .row { margin: 0; flex-wrap: nowrap; }
+.jrow .row select { flex: 1; min-width: 0; }
+.jrow .row > a { flex: 1; color: var(--text); text-decoration: none; }
+.jrow.hook { flex-direction: row; align-items: center; }
+.jrow.hook input[type=checkbox] { width: auto; }
+.jrow.hook input.done { text-decoration: line-through; color: var(--muted); }
+.mini { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 2px; }
+#j-world { flex: 1; min-width: 0; }
+.tabs button { font-size: 12px; }

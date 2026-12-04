@@ -3,6 +3,7 @@ import * as gh from './github.js';
 import { ICONS, PIN_ICONS, icon, iconD } from './icons.js';
 import { THEMES, themeIds, theme, themeId, setTheme } from './themes.js';
 import { flairSVG, PROFILE_RACE } from './flair.js';
+import { STORY, emptyJournal, section } from './story.js';
 import { RACES, raceById, emblem } from './races.js';
 import { merge3 } from './merge.js';
 import { MAP_SIZES, TERRAIN, FEATURES, generatePlanet, planetSVG, mapDefs, mapBounds, hexAt, hexCenter, summary, brushHexes, neighbours } from './planetgen.js';
@@ -92,6 +93,18 @@ function planetMap(p) {
 const laneId = l => `${l[0]}|${l[1]}`;
 const entry = () => S.index.find(c => c.slug === S.slug);
 const archived = () => entry()?.status === 'archived';
+
+/* ---------- private storytelling journal (this browser only) ---------- */
+let journal = emptyJournal();
+const journalKey = () => `warmaps.story.${loc.owner}/${loc.repo}/${S.slug}`.toLowerCase();
+function loadJournal() {
+  try { journal = Object.assign(emptyJournal(), JSON.parse(store.get(journalKey()) || 'null') || {}); } catch { journal = emptyJournal(); }
+}
+function saveJournal() { store.set(journalKey(), JSON.stringify(journal)); }
+const J = () => section(journal, themeId());
+function trackedPlanets() {
+  return new Set(J().worlds.map(w => w.planet).filter(Boolean));
+}
 
 function normalize(d) {
   d = d && typeof d === 'object' ? d : {};
@@ -284,6 +297,7 @@ async function loadCampaign(slug) {
   S.undo = []; S.redo = []; S.changes = [];
   S.sel = null; S.battleDraft = null;
   setDirty(false);
+  loadJournal();
 }
 
 function pickSlug() {
@@ -736,7 +750,8 @@ function sectorSVG() {
   }).join('') + '</g>';
   if (PROFILE_RACE[themeId()]) {
     const ours = ourFactions();
-    const worlds = d.systems.filter(s => ours.has(s.controller) || s.planets.some(p => ours.has(p.controller))).map(s => ({ x: s.x, y: s.y, id: s.id }));
+    const tracked = trackedPlanets();
+    const worlds = d.systems.filter(s => ours.has(s.controller) || s.planets.some(p => ours.has(p.controller) || tracked.has(`${s.id}/${p.id}`))).map(s => ({ x: s.x, y: s.y, id: s.id }));
     const gates = d.pins.filter(p => p.scope === 'sector' && p.icon === 'portal').map(p => ({ x: p.x, y: p.y, id: p.id }));
     o += flair('sector', worlds, gates, sectorBox(), scaleFor());
   }
@@ -772,7 +787,8 @@ function systemSVG() {
   }).join('') + '</g>';
   if (PROFILE_RACE[themeId()]) {
     const ours = ourFactions();
-    const worlds = s.planets.filter(p => ours.has(p.controller)).map(p => {
+    const tracked = trackedPlanets();
+    const worlds = s.planets.filter(p => ours.has(p.controller) || tracked.has(`${s.id}/${p.id}`)).map(p => {
       const R = orbitR(p.orbit || 1), a = (p.angle || 0) * Math.PI / 180;
       return { x: Math.cos(a) * R, y: Math.sin(a) * R, id: p.id };
     });
@@ -1165,11 +1181,85 @@ function panelFactions() {
   return h;
 }
 
+function allPlanets() {
+  return D().systems.flatMap(s => s.planets.map(p => ({ key: `${s.id}/${p.id}`, s, p })));
+}
+function planetByKey(key) {
+  const [sid, pid] = String(key).split('/');
+  const s = sys(sid), p = s?.planets.find(x => x.id === pid);
+  return p ? { s, p } : null;
+}
+function headToHead(me_, them) {
+  const r = { w: 0, l: 0, d: 0 };
+  D().battles.forEach(b => {
+    const pair = [b.attacker, b.defender];
+    if (!pair.includes(me_) || !pair.includes(them) || !b.winner) return;
+    if (b.winner === 'draw') r.d++;
+    else if (b[b.winner] === me_) r.w++;
+    else r.l++;
+  });
+  return r;
+}
+function panelStory() {
+  const T = STORY[themeId()] || STORY.original, j = J(), my = journal.myFaction;
+  const opt = (list, cur) => list.map(v => `<option ${v === cur ? 'selected' : ''}>${esc(v)}</option>`).join('');
+  const del = path => `<button class="icon danger" data-jdel="${path}" title="Remove">${icon('trash', 14)}</button>`;
+  let h = `<h2>${esc(T.title)}</h2><p class="muted">${esc(T.intro)}</p>`;
+  h += `<p class="private">${icon('note', 14)} Saved only in this browser, for this campaign. Not shared and not saved to GitHub.</p>`;
+  h += field('I play', `<select data-jpath="myFaction" title="Your faction: used for your rivalries and to suggest your worlds"><option value="">Choose your faction…</option>${D().factions.map(f => `<option value="${esc(f.id)}" ${f.id === my ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select>`);
+
+  // counters
+  h += '<div class="counters">' + T.counters.map(c => {
+    const v = j.counters[c.id] ?? c.min;
+    return `<div class="counter" title="${esc(c.tip)}"><span>${esc(c.label)}</span><div class="row"><button data-jcount="${c.id}" data-delta="-1">−</button><strong>${v}</strong><button data-jcount="${c.id}" data-delta="1">+</button></div></div>`;
+  }).join('') + '</div>';
+
+  // worlds tracker
+  const W = T.worlds;
+  h += `<h3 title="${esc(W.tip)}">${esc(W.title)}</h3>`;
+  h += j.worlds.map((w, i) => {
+    const pk = planetByKey(w.planet);
+    return `<div class="jrow"><div class="row"><a href="#" ${pk ? `data-goto="${esc(pk.s.id)}" data-planet="${esc(pk.p.id)}"` : ''}><strong>${esc(pk ? pk.p.name : 'Unknown world')}</strong></a>${pk ? chip(pk.p.controller) : ''}${del(`worlds.${i}`)}</div>
+      <div class="grid2"><select data-jpath="worlds.${i}.state">${opt(W.states, w.state || W.states[0])}</select>
+      ${W.progress ? `<label class="mini" title="How far the awakening has gone">${w.progress || 0}%<input type="range" min="0" max="100" step="10" data-jpath="worlds.${i}.progress" data-jtype="number" value="${w.progress || 0}"></label>` : ''}
+      ${W.captives ? `<label class="mini" title="Captives taken from this world">Captives <input type="number" min="0" data-jpath="worlds.${i}.captives" data-jtype="number" value="${w.captives || 0}"></label>` : ''}</div>
+      <input data-jpath="worlds.${i}.note" value="${esc(w.note || '')}" placeholder="Notes"></div>`;
+  }).join('');
+  const tracked = trackedPlanets();
+  h += `<div class="row"><select id="j-world"><option value="">Add a world…</option>${allPlanets().filter(x => !tracked.has(x.key)).map(x => `<option value="${esc(x.key)}">${esc(x.s.name)} › ${esc(x.p.name)}</option>`).join('')}</select>${my ? `<button data-jheld title="Add every world ${esc(fName(my))} holds">Add worlds I hold</button>` : ''}</div>`;
+
+  // objectives
+  const O = T.objectives;
+  h += `<h3 title="${esc(O.tip)}">${esc(O.title)}</h3>`;
+  h += j.objectives.map((o, i) => `<div class="jrow"><div class="row"><select data-jpath="objectives.${i}.state">${opt(O.states, o.state || O.states[0])}</select>${del(`objectives.${i}`)}</div><textarea rows="2" data-jpath="objectives.${i}.text" placeholder="What must be done?">${esc(o.text || '')}</textarea></div>`).join('');
+  h += `<button class="block" data-jadd="objectives">+ Add ${esc(O.title.toLowerCase().replace(/s$/, ''))}</button>`;
+
+  // rivals
+  const R = T.rivals;
+  h += `<h3 title="${esc(R.tip)}">${esc(R.title)}</h3>`;
+  h += j.rivals.map((r, i) => {
+    const hh = my && r.faction ? headToHead(my, r.faction) : null;
+    return `<div class="jrow"><div class="row"><select data-jpath="rivals.${i}.faction"><option value="">Who?</option>${D().factions.filter(f => f.id !== my).map(f => `<option value="${esc(f.id)}" ${f.id === r.faction ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select><select data-jpath="rivals.${i}.heat">${opt(R.heat, r.heat || R.heat[0])}</select>${del(`rivals.${i}`)}</div>
+      ${hh ? `<div class="muted small">Head to head: <strong>${hh.w}</strong> won · <strong>${hh.l}</strong> lost · ${hh.d} drawn</div>` : (r.faction && !my ? '<div class="muted small">Pick your own faction above to see your record against them.</div>' : '')}
+      <input data-jpath="rivals.${i}.note" value="${esc(r.note || '')}" placeholder="Why it's personal"></div>`;
+  }).join('');
+  h += `<button class="block" data-jadd="rivals">+ Add ${esc(R.title.toLowerCase().includes('grudge') ? 'grudge' : R.title.toLowerCase().replace(/s$/, ''))}</button>`;
+
+  // hooks
+  const K = T.hooks;
+  h += `<h3 title="${esc(K.tip)}">${esc(K.title)}</h3>`;
+  h += j.hooks.map((k, i) => `<div class="jrow hook"><input type="checkbox" data-jpath="hooks.${i}.done" data-jtype="bool" ${k.done ? 'checked' : ''} title="Mark as resolved"><input data-jpath="hooks.${i}.text" value="${esc(k.text || '')}" placeholder="A rumour, a plan, a twist…" class="${k.done ? 'done' : ''}">${del(`hooks.${i}`)}</div>`).join('');
+  h += '<button class="block" data-jadd="hooks">+ Add thread</button>';
+
+  h += '<h3>Keep it safe</h3><div class="row"><button data-jexport title="Download this journal as a file">Download journal</button><button data-jimport title="Load a journal file you downloaded before">Load journal…</button></div><p class="muted small">Clearing your browser data erases the journal. Download it now and then, or to move it to another computer.</p>';
+  return h;
+}
+
 function renderPanel() {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
   const p = $('#panel');
   if (!D()) { p.innerHTML = ''; return; }
-  p.innerHTML = S.tab === 'battles' ? panelBattles() : S.tab === 'factions' ? panelFactions() : panelInfo();
+  p.innerHTML = S.tab === 'battles' ? panelBattles() : S.tab === 'factions' ? panelFactions() : S.tab === 'story' ? panelStory() : panelInfo();
 }
 
 function render() {
@@ -1805,9 +1895,32 @@ $('#import-file').addEventListener('change', async e => {
   } catch { toast('That file is not a valid campaign backup.'); }
 });
 
+function setJ(path, value) {
+  if (path === 'myFaction') { journal.myFaction = value; saveJournal(); return; }
+  const parts = path.split('.');
+  let o = J();
+  for (let i = 0; i < parts.length - 1; i++) o = o[parts[i]];
+  o[parts[parts.length - 1]] = value;
+  saveJournal();
+}
+const jval = el => (el.dataset.jtype === 'number' ? Number(el.value) : el.dataset.jtype === 'bool' ? el.checked : el.value);
 const panel = $('#panel');
+panel.addEventListener('input', e => {
+  const el = e.target;
+  if (el.dataset.jpath && (el.tagName === 'TEXTAREA' || el.type === 'text' || el.type === 'number' || (el.tagName === 'INPUT' && !el.type))) setJ(el.dataset.jpath, jval(el));
+  if (el.dataset.jpath && el.type === 'range') { setJ(el.dataset.jpath, jval(el)); el.parentElement.firstChild.textContent = `${el.value}%`; }
+});
 panel.addEventListener('change', e => {
   const el = e.target;
+  if (el.dataset.jpath) {
+    setJ(el.dataset.jpath, jval(el));
+    if (el.tagName === 'SELECT' || el.type === 'checkbox') { renderPanel(); if (el.dataset.jpath.startsWith('worlds')) renderMap(); }
+    return;
+  }
+  if (el.id === 'j-world') {
+    if (el.value) { J().worlds.push({ planet: el.value, state: '', note: '' }); saveJournal(); renderPanel(); renderMap(); }
+    return;
+  }
   if (el.id === 'bfilter') { S.battleFilter = el.checked; renderPanel(); return; }
   if (el.id === 'race-pick') { if (el.value) addFaction(el.value === 'custom' ? '' : el.value); return; }
   if (el.form?.id === 'battle-form') {
@@ -1868,6 +1981,49 @@ panel.addEventListener('click', e => {
   if (pinLink) { e.preventDefault(); const p = D().pins.find(x => x.id === pinLink.dataset.pin); if (p) goToPin(p); return; }
   const b = e.target.closest('button');
   if (!b) return;
+  if (b.dataset.jadd) {
+    const blank = { objectives: { text: '', state: '' }, rivals: { faction: '', heat: '', note: '' }, hooks: { text: '', done: false } }[b.dataset.jadd];
+    J()[b.dataset.jadd].push(blank); saveJournal(); renderPanel();
+    panel.querySelector(`.jrow:last-of-type textarea, .jrow:last-of-type input[data-jpath$=".text"]`)?.focus();
+    return;
+  }
+  if (b.dataset.jdel) {
+    const [sec, i] = b.dataset.jdel.split('.');
+    J()[sec].splice(Number(i), 1); saveJournal(); renderPanel(); if (sec === 'worlds') renderMap();
+    return;
+  }
+  if (b.dataset.jcount) {
+    const c = (STORY[themeId()] || STORY.original).counters.find(x => x.id === b.dataset.jcount);
+    const v = (J().counters[c.id] ?? c.min) + Number(b.dataset.delta);
+    J().counters[c.id] = clamp(v, c.min, c.max); saveJournal(); renderPanel();
+    return;
+  }
+  if (b.dataset.jheld !== undefined) {
+    const have = trackedPlanets();
+    allPlanets().filter(x => x.p.controller === journal.myFaction && !have.has(x.key)).forEach(x => J().worlds.push({ planet: x.key, state: '', note: '' }));
+    saveJournal(); renderPanel(); renderMap();
+    return;
+  }
+  if (b.dataset.jexport !== undefined) {
+    const blob = new Blob([JSON.stringify({ warmapsJournal: 1, campaign: S.slug, journal }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${S.slug}-journal.json`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    return;
+  }
+  if (b.dataset.jimport !== undefined) {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
+    inp.onchange = async () => {
+      try {
+        const data = JSON.parse(await inp.files[0].text());
+        if (!data.warmapsJournal) throw new Error('not a journal');
+        if (Object.keys(journal.profiles).length && !confirm('Replace the journal on this device with the one from the file?')) return;
+        journal = Object.assign(emptyJournal(), data.journal); saveJournal(); renderPanel(); renderMap();
+        toast('Journal loaded.');
+      } catch { toast('That file is not a Warmaps journal.'); }
+    };
+    inp.click();
+    return;
+  }
   if (b.dataset.fulllog !== undefined) {
     const dlg = $('#dlg');
     dlg.innerHTML = `<form method="dialog"><h2>All changes</h2><ul class="changelog">${[...D().log].reverse().map(e => `<li><span>${esc(e.text)}</span><span class="muted small">${esc((e.at || '').slice(0, 16).replace('T', ' '))}${e.by ? ` · ${esc(e.by)}` : ''}</span></li>`).join('')}</ul><div class="row"><button value="close">Close</button></div></form>`;
