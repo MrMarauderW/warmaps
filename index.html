@@ -25,7 +25,7 @@
     <select id="campaign" aria-label="Campaign" title="Switch campaign" hidden></select>
     <nav id="crumbs" aria-label="Map level"></nav>
     <div class="actions">
-      <button id="btn-story" title="Open your private story journal in its own window: objectives, rivalries, faith, plot threads. Only you see it.">Story</button>
+      <button id="btn-story" title="Open or close your private story journal: objectives, rivalries, faith, plot threads. Only you see it.">Story</button>
       <label class="themepick"><span>Army</span><select id="theme" aria-label="Army profile"></select></label>
       <span id="dirty" hidden>Unsaved changes</span>
       <button id="btn-discard" class="danger" hidden title="Throw away all unsaved changes and go back to the last save">Cancel changes</button>
@@ -41,6 +41,13 @@
       <div id="toolbar" hidden></div>
       <div id="palette" hidden></div>
       <div id="hint"></div>
+      <aside id="story-drawer" hidden aria-label="Story journal">
+        <div class="drawer-head">
+          <button id="drawer-pop" title="Open the journal in its own window, for a second screen">Own window</button>
+          <button id="drawer-close" title="Close the journal (Esc)" aria-label="Close">&times;</button>
+        </div>
+        <div id="story-panel"></div>
+      </aside>
       <div id="zoomctl">
         <button data-zoom="in" title="Zoom in (or scroll / pinch)" aria-label="Zoom in">+</button>
         <button data-zoom="out" title="Zoom out (or scroll / pinch)" aria-label="Zoom out">&minus;</button>

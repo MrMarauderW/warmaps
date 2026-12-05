@@ -148,7 +148,7 @@ chan?.addEventListener('message', e => {
   if (STORY_VIEW && m.type === 'data' && m.key === journalKey()) { S.data = m.data; renderTop(); renderPanel(); }
 });
 window.addEventListener('storage', e => {
-  if (e.key === journalKey()) { loadJournal(); if (S.tab === 'story') renderPanel(); }
+  if (e.key === journalKey()) { loadJournal(); if (S.tab === 'story' || S.storyOpen) renderPanel(); }
   if (e.key === 'warmaps.theme' && e.newValue && e.newValue !== themeId()) applyTheme(e.newValue);
 });
 function openStory() {
@@ -1521,6 +1521,14 @@ function renderPanel() {
   const p = $('#panel');
   if (!D()) { p.innerHTML = ''; return; }
   p.innerHTML = S.tab === 'battles' ? panelBattles() : S.tab === 'factions' ? panelFactions() : S.tab === 'story' ? panelStory() : panelInfo();
+  if (S.storyOpen && !STORY_VIEW) $('#story-panel').innerHTML = panelStory();
+}
+// The journal opens as a drawer over the map in this tab; "Own window" pops it out for a second screen.
+function toggleStory(open = !S.storyOpen) {
+  S.storyOpen = open;
+  $('#story-drawer').hidden = !open;
+  $('#btn-story').classList.toggle('on', open);
+  if (open) renderPanel(); else $('#story-panel').innerHTML = '';
 }
 
 function render() {
@@ -2181,12 +2189,13 @@ function setJ(path, value) {
 }
 const jval = el => (el.dataset.jtype === 'number' ? Number(el.value) : el.dataset.jtype === 'bool' ? el.checked : el.value);
 const panel = $('#panel');
-panel.addEventListener('input', e => {
+const onPanels = (ev, fn) => [panel, $('#story-panel')].forEach(el => el.addEventListener(ev, fn));
+onPanels('input', e => {
   const el = e.target;
   if (el.dataset.jpath && (el.tagName === 'TEXTAREA' || el.type === 'text' || el.type === 'number' || (el.tagName === 'INPUT' && !el.type))) setJ(el.dataset.jpath, jval(el));
   if (el.dataset.jpath && el.type === 'range') { setJ(el.dataset.jpath, jval(el)); el.parentElement.firstChild.textContent = `${el.value}%`; }
 });
-panel.addEventListener('change', e => {
+onPanels('change', e => {
   const el = e.target;
   if (el.dataset.jpath) {
     setJ(el.dataset.jpath, jval(el));
@@ -2242,17 +2251,17 @@ panel.addEventListener('change', e => {
   }, { panel: structural || key === 'hazard' || key === 'icon' || key === 'mapSize' || key === 'type' });
   if (key === 'mapSize') { S.sel = null; fit(); }
 });
-panel.addEventListener('input', e => {
+onPanels('input', e => {
   const el = e.target;
   if (el.type === 'range' || el.type === 'color') {
     const o = targetObj(D(), el.dataset.target);
     if (o) { o[el.dataset.bind] = el.dataset.type === 'number' ? Number(el.value) : el.value; renderMap(); }
   }
 });
-panel.addEventListener('submit', e => {
+onPanels('submit', e => {
   if (e.target.id === 'battle-form') { e.preventDefault(); saveBattle(e.target); }
 });
-panel.addEventListener('click', e => {
+onPanels('click', e => {
   const a = e.target.closest('[data-goto]');
   if (a) { e.preventDefault(); goTo(a.dataset.goto, a.dataset.planet); return; }
   const pinLink = e.target.closest('[data-pin]');
@@ -2262,7 +2271,9 @@ panel.addEventListener('click', e => {
   if (b.dataset.jadd) {
     const blank = { objectives: { text: '', state: '' }, rivals: { faction: '', heat: '', note: '' }, hooks: { text: '', done: false } }[b.dataset.jadd];
     J()[b.dataset.jadd].push(blank); saveJournal(); renderPanel();
-    panel.querySelector(`.jrow:last-of-type textarea, .jrow:last-of-type input[data-jpath$=".text"]`)?.focus();
+    const n = J()[b.dataset.jadd].length - 1, scope = S.storyOpen ? $('#story-panel') : panel;
+    const fresh = [...scope.querySelectorAll(`[data-jpath^="${b.dataset.jadd}.${n}."]`)];
+    (fresh.find(x => /TEXTAREA|INPUT/.test(x.tagName) && x.type !== 'checkbox') || fresh[0])?.focus();
     return;
   }
   if (b.dataset.jdel) {
@@ -2336,6 +2347,7 @@ panel.addEventListener('click', e => {
 
 document.addEventListener('keydown', e => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
+  if (e.key === 'Escape' && S.storyOpen && !typing && !$('#dlg').open) { toggleStory(false); return; }
   if (!S.edit || typing || $('#dlg').open) return;
   const k = e.key.toLowerCase();
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
@@ -2370,7 +2382,9 @@ function applyTheme(id, { announce = false } = {}) {
   if (D()) render();
   if (announce) toast(`Army set to ${THEMES[themeId()].name}. This changes only your view; the campaign is the same for everyone.`);
 }
-$('#btn-story').addEventListener('click', openStory);
+$('#btn-story').addEventListener('click', () => toggleStory());
+$('#drawer-close').addEventListener('click', () => toggleStory(false));
+$('#drawer-pop').addEventListener('click', () => { toggleStory(false); openStory(); });
 $('#theme').addEventListener('change', e => applyTheme(e.target.value, { announce: true }));
 applyTheme(store.get('warmaps.theme') || 'original');
 

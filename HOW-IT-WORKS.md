@@ -60,7 +60,7 @@ Planet maps are never saved. Each one is generated from the planet's id, type an
 
 The Army picker only changes what you see. Your choice is kept in your browser.
 
-The Story journal is also kept only in your browser, per campaign and per army. It opens in its own window. The two windows keep in step through the browser itself: the journal and army choice through local storage, and the live campaign (including unsaved battles) through a broadcast channel. Nothing from the journal is ever sent to GitHub. Use Download journal to back it up.
+The Story journal is also kept only in your browser, per campaign and per army. It opens as a drawer over the map, and *Own window* pops it out into a separate window. The two windows keep in step through the browser itself: the journal and army choice through local storage, and the live campaign (including unsaved battles) through a broadcast channel. Nothing from the journal is ever sent to GitHub. Use Download journal to back it up.
 
 ## Safety
 
