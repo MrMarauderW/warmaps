@@ -199,6 +199,10 @@ function sanitize(d) {
         q.territory = {};
         for (const [k, v] of Object.entries(p.territory)) if (/^-?\d{1,4},-?\d{1,4}$/.test(k) && cleanId(v)) q.territory[k] = cleanId(v);
       } else delete q.territory;
+      if (isObj(p.fallen)) {
+        q.fallen = {};
+        for (const [k, v] of Object.entries(p.fallen)) if (/^-?\d{1,4},-?\d{1,4}$/.test(k) && cleanId(v)) q.fallen[k] = cleanId(v);
+      } else delete q.fallen;
       return q;
     }),
   }));
@@ -235,6 +239,7 @@ function repair(d) {
     for (const p of s.planets) {
       if (p.controller && !facs.has(p.controller)) p.controller = '';
       for (const [k, v] of Object.entries(p.territory || {})) if (!facs.has(v)) delete p.territory[k];
+      for (const [k, v] of Object.entries(p.fallen || {})) if (!facs.has(v)) delete p.fallen[k];
     }
   }
   d.lanes = d.lanes.filter(([a, b]) => a !== b && sysIds.has(a) && sysIds.has(b));
@@ -1026,9 +1031,9 @@ function planetLevelSVG() {
     const front = Object.entries(terr).filter(([k, f]) => f && !ours.has(f) && neighbours(...k.split(',').map(Number), map.n).some(([a, b]) => mine.has(`${a},${b}`)))
       .map(([k]) => { const [x, y] = hexCenter(...k.split(',').map(Number)); return { x, y }; });
     const frontPick = front.filter((_, i) => i % Math.max(1, Math.floor(front.length / 5)) === 0);
-    // Imperium supply lines: at most 3, from a held city or hive (else the landing zone: our hex nearest the middle of our ground)
-    // out to our front line (hexes touching the enemy) or, with no front, to the outer edge of our ground.
-    // A planet held outright with nothing painted links its main city to the other settlements.
+    // Imperium supply lines, at most 3. They start at a city or hive we hold, or at a landing zone if we never had one,
+    // and run to the front (our hexes touching the enemy). A quiet world links its city to its towns; a landing pushes outward.
+    // Losing a city is a logistics disaster: its lines show severed, and nothing reroutes to a landing zone.
     const byKey = new Map(map.tiles.map(t => [`${t.q},${t.r}`, t]));
     const at = k => hexCenter(...k.split(',').map(Number));
     const towns = map.tiles.filter(t => ['city', 'hive', 'settlement', 'outpost'].includes(t.feature)).map(t => `${t.q},${t.r}`);
@@ -1041,25 +1046,38 @@ function planetLevelSVG() {
       }
       return out;
     };
-    let depot = null, ends = [];
-    if (painted.length) {
-      const own = new Set(painted);
-      depot = painted.find(k => ['city', 'hive'].includes(byKey.get(k)?.feature));
-      if (!depot) { const cx = painted.reduce((a, k) => a + at(k)[0], 0) / painted.length, cy = painted.reduce((a, k) => a + at(k)[1], 0) / painted.length; depot = painted.slice().sort((a, b) => Math.hypot(at(a)[0] - cx, at(a)[1] - cy) - Math.hypot(at(b)[0] - cx, at(b)[1] - cy))[0]; }
-      const touching = k => neighbours(...k.split(',').map(Number), map.n);
-      const frontline = painted.filter(k => touching(k).some(([a, b]) => terr[`${a},${b}`] && !ours.has(terr[`${a},${b}`])));
-      const edge = painted.filter(k => touching(k).some(([a, b]) => !own.has(`${a},${b}`)));
-      const foes = Object.keys(terr).filter(k => terr[k] && !ours.has(terr[k]));
+    // Cities and hives this side held and then lost (recorded when the GM painted over them).
+    const enemyAt = k => terr[k] && !ours.has(terr[k]);
+    const lost = Object.entries(p.fallen || {}).filter(([k, f]) => ours.has(f) && enemyAt(k)).map(([k]) => k);
+    // Our ground: painted hexes, or on a planet we hold, every hex the enemy hasn't painted.
+    const ownList = ours.has(p.controller) ? map.tiles.map(t => `${t.q},${t.r}`).filter(k => !enemyAt(k)) : painted;
+    const ownSet = new Set(ownList), foes = Object.keys(terr).filter(enemyAt);
+    const heldTowns = towns.filter(k => ownSet.has(k));
+    let depot = heldTowns.find(k => ['city', 'hive'].includes(byKey.get(k)?.feature)) || null, ends = [];
+    // No city: a landing zone in the middle of our ground, unless we lost a city (then nothing works).
+    if (!depot && !lost.length && ownList.length && (painted.length || heldTowns.length)) {
+      const cx = ownList.reduce((a, k) => a + at(k)[0], 0) / ownList.length, cy = ownList.reduce((a, k) => a + at(k)[1], 0) / ownList.length;
+      depot = ownList.slice().sort((a, b) => Math.hypot(at(a)[0] - cx, at(a)[1] - cy) - Math.hypot(at(b)[0] - cx, at(b)[1] - cy))[0];
+    }
+    if (depot) {
       if (foes.length) {
-        // Hexes touching the enemy first; if fewer than 3, the edge hexes nearest the enemy fill the rest.
+        // To the front: our hexes touching the enemy, topped up with the edge hexes nearest it.
+        const touching = k => neighbours(...k.split(',').map(Number), map.n);
+        const frontline = ownList.filter(k => touching(k).some(([a, b]) => enemyAt(`${a},${b}`)));
         const nearFoe = k => Math.min(...foes.map(f => Math.hypot(at(k)[0] - at(f)[0], at(k)[1] - at(f)[1])));
         ends = spread(frontline.filter(k => k !== depot), depot, 3);
-        if (ends.length < 3) ends = ends.concat(spread(edge.filter(k => k !== depot && !ends.includes(k)).sort((a, b) => nearFoe(a) - nearFoe(b)).slice(0, 8), depot, 3 - ends.length));
-      } else ends = spread(edge.filter(k => k !== depot), depot, 3);
-    } else if (ours.has(p.controller) && towns.length > 1) {
-      depot = towns.find(k => ['city', 'hive'].includes(byKey.get(k)?.feature)) || towns[0];
-      ends = spread(towns.filter(k => k !== depot), depot, 3);
+        if (ends.length < 3) {
+          const edge = ownList.filter(k => k !== depot && !ends.includes(k) && touching(k).some(([a, b]) => !ownSet.has(`${a},${b}`)));
+          ends = ends.concat(spread(edge.sort((a, b) => nearFoe(a) - nearFoe(b)).slice(0, 8), depot, 3 - ends.length));
+        }
+      } else if (painted.length && !ours.has(p.controller)) {
+        const edge = ownList.filter(k => k !== depot && neighbours(...k.split(',').map(Number), map.n).some(([a, b]) => !ownSet.has(`${a},${b}`)));
+        ends = spread(edge, depot, 3); // a landing pushing outward
+      } else ends = spread(heldTowns.filter(k => k !== depot), depot, 3); // a quiet world: city to towns
     }
+    // Severed lines: from each lost city toward the nearest ground we still hold (or, if none, the rest of the lost network).
+    const nearestOwn = k => ownList.slice().sort((a, b) => Math.hypot(at(a)[0] - at(k)[0], at(a)[1] - at(k)[1]) - Math.hypot(at(b)[0] - at(k)[0], at(b)[1] - at(k)[1])).filter(x => Math.hypot(at(x)[0] - at(k)[0], at(x)[1] - at(k)[1]) > 60).slice(0, 6);
+    const severed = lost.slice(0, 3).flatMap(k => (ownList.length ? spread(nearestOwn(k), k, 1) : lost.filter(x => x !== k).slice(0, 1)).map(e => [...at(k), ...at(e)])).slice(0, 3);
     const supply = depot ? ends.filter(k => Math.hypot(at(k)[0] - at(depot)[0], at(k)[1] - at(depot)[1]) > 18).map(k => [...at(depot), ...at(k)]) : [];
     // Necron extras: gauss arcs from our hex into each front hex, and a glyph ring on any held tomb complex.
     const arcs = frontPick.map(t => {
@@ -1069,7 +1087,7 @@ function planetLevelSVG() {
       const [x1, y1] = hexCenter(...n); return [x1, y1, t.x, t.y];
     }).filter(Boolean);
     const seats = [...mine].filter(k => byKey.get(k)?.feature === 'tomb').map(k => { const [x, y] = hexCenter(...k.split(',').map(Number)); return { x, y }; });
-    o += flair('planet', worlds, gates, null, 0.6, { supply, front: frontPick, arcs, seats });
+    o += flair('planet', worlds, gates, null, 0.6, { supply, severed, front: frontPick, arcs, seats });
   }
   o += chartFrame({ x: -14, y: -14, w: pb.w + 28, h: pb.h + 28 }, esc(p.name).toUpperCase());
   o += '<g class="pins">' + D().pins.filter(x => x.scope === planetScope(p.id)).map(pinSVG).join('') + '</g>';
@@ -2184,8 +2202,17 @@ function paintAt(pt) {
       }
     }
   } else cells = brushHexes(hx.q, hx.r, n, S.brush);
+  const tiles = planetMap(p).tiles;
   for (const [q, r] of cells) {
     const key = `${q},${r}`;
+    // A city or hive changing hands is remembered (who lost it), so its old supply lines show as severed.
+    if (S.paintFaction && ['city', 'hive'].includes(tiles[r * n + q]?.feature)) {
+      const before = p.territory[key] || (key in p.territory ? '' : p.controller || '');
+      p.fallen ||= {};
+      if (p.fallen[key] === S.paintFaction) delete p.fallen[key];
+      else if (before && before !== S.paintFaction) p.fallen[key] = before;
+      if (!Object.keys(p.fallen).length) delete p.fallen;
+    }
     if (S.paintFaction) { if (p.territory[key] !== S.paintFaction) { p.territory[key] = S.paintFaction; changed = true; } }
     else if (key in p.territory) { delete p.territory[key]; changed = true; }
   }

@@ -188,6 +188,14 @@ function supplyLine(x1, y1, x2, y2, r, accent) {
     <path d="${path}" stroke="${accent}" stroke-width="1.6" stroke-dasharray="5 3"><animate attributeName="stroke-dashoffset" values="14;0" dur="1.4s" repeatCount="indefinite"/></path>
     ${crate(-r() * dur)}${crate(-r() * dur)}</g>`;
 }
+// A supply line cut by a lost city: dark, broken in the middle, nothing moving.
+function severedLine(x1, y1, x2, y2) {
+  const lerp = t => [x1 + (x2 - x1) * t, y1 + (y2 - y1) * t].map(f1).join(' ');
+  return `<g opacity=".75"><path d="M${lerp(0)}L${lerp(0.42)}M${lerp(0.58)}L${lerp(1)}" stroke="#1a0b06" stroke-width="3.4" opacity=".6"/>
+    <path d="M${lerp(0)}L${lerp(0.42)}M${lerp(0.58)}L${lerp(1)}" stroke="#a3362a" stroke-width="1.4" stroke-dasharray="5 3"/>
+    <g transform="translate(${lerp(0.5).replace(' ', ' ')})"><path d="M-3 -3L3 3M3 -3L-3 3" stroke="#e0523a" stroke-width="1.6"/></g></g>`;
+}
+
 // Drukhari raid on an enemy hex: blade slashes that flash and fade, then strike again elsewhere in time.
 function raidSlash(x, y, r, color) {
   const dur = 4 + r() * 4, begin = -(r() * dur), a = r() * 60 - 30;
@@ -209,7 +217,7 @@ function veil(x, y, r, color) {
  * worlds = places held by the army's own faction; gates = portal pins.
  */
 export function flairSVG(ctx) {
-  const { theme, accent, accent2, worlds = [], gates = [], box, scale = 1, level, lanes = [], targets = [], supply = [], front = [], arcs = [], seats = [] } = ctx;
+  const { theme, accent, accent2, worlds = [], gates = [], box, scale = 1, level, lanes = [], targets = [], supply = [], severed = [], front = [], arcs = [], seats = [] } = ctx;
   if (theme !== 'necron' && theme !== 'drukhari' && theme !== 'original') return '';
   const r = rand(`${theme}|${level}|${worlds.map(w => w.id).join(',')}`);
   const R = level === 'planet' ? 14 : level === 'system' ? 40 : 44;
@@ -217,6 +225,7 @@ export function flairSVG(ctx) {
   if (theme === 'original') {
     for (const l of lanes.slice(0, 10)) o += shuttle(l[0], l[1], l[2], l[3], r, accent, scale);
     for (const l of supply.slice(0, 6)) o += supplyLine(l[0], l[1], l[2], l[3], r, accent);
+    for (const l of severed.slice(0, 3)) o += severedLine(l[0], l[1], l[2], l[3]);
     for (const t of [...targets, ...front].slice(0, 4)) o += reticle(t.x, t.y, level === 'planet' ? 22 : 60, r, '#e0523a');
     return o + '</g>';
   }
