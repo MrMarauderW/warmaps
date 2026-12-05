@@ -1026,11 +1026,41 @@ function planetLevelSVG() {
     const front = Object.entries(terr).filter(([k, f]) => f && !ours.has(f) && neighbours(...k.split(',').map(Number), map.n).some(([a, b]) => mine.has(`${a},${b}`)))
       .map(([k]) => { const [x, y] = hexCenter(...k.split(',').map(Number)); return { x, y }; });
     const frontPick = front.filter((_, i) => i % Math.max(1, Math.floor(front.length / 5)) === 0);
-    // Imperium supply lines: from the depot (a held city or hive, else the first held hex) out to held ground.
+    // Imperium supply lines: at most 3, from a held city or hive (else the landing zone: our hex nearest the middle of our ground)
+    // out to our front line (hexes touching the enemy) or, with no front, to the outer edge of our ground.
+    // A planet held outright with nothing painted links its main city to the other settlements.
     const byKey = new Map(map.tiles.map(t => [`${t.q},${t.r}`, t]));
-    const depotKey = [...mine].find(k => ['city', 'hive'].includes(byKey.get(k)?.feature)) || [...mine][0];
-    const supply = depotKey ? worlds.filter(w => Math.hypot(w.x - hexCenter(...depotKey.split(',').map(Number))[0], w.y - hexCenter(...depotKey.split(',').map(Number))[1]) > 25)
-      .map(w => { const [dx, dy] = hexCenter(...depotKey.split(',').map(Number)); return [dx, dy, w.x, w.y]; }) : [];
+    const at = k => hexCenter(...k.split(',').map(Number));
+    const towns = map.tiles.filter(t => ['city', 'hive', 'settlement', 'outpost'].includes(t.feature)).map(t => `${t.q},${t.r}`);
+    const painted = Object.keys(terr).filter(k => ours.has(terr[k]));
+    const spread = (keys, from, n) => { // farthest-first pick so the lines fan out
+      const out = [];
+      while (out.length < n && keys.length > out.length) {
+        const pts = [from, ...out].map(at);
+        out.push(keys.filter(k => !out.includes(k)).sort((a, b) => Math.min(...pts.map(([x, y]) => Math.hypot(at(b)[0] - x, at(b)[1] - y))) - Math.min(...pts.map(([x, y]) => Math.hypot(at(a)[0] - x, at(a)[1] - y))))[0]);
+      }
+      return out;
+    };
+    let depot = null, ends = [];
+    if (painted.length) {
+      const own = new Set(painted);
+      depot = painted.find(k => ['city', 'hive'].includes(byKey.get(k)?.feature));
+      if (!depot) { const cx = painted.reduce((a, k) => a + at(k)[0], 0) / painted.length, cy = painted.reduce((a, k) => a + at(k)[1], 0) / painted.length; depot = painted.slice().sort((a, b) => Math.hypot(at(a)[0] - cx, at(a)[1] - cy) - Math.hypot(at(b)[0] - cx, at(b)[1] - cy))[0]; }
+      const touching = k => neighbours(...k.split(',').map(Number), map.n);
+      const frontline = painted.filter(k => touching(k).some(([a, b]) => terr[`${a},${b}`] && !ours.has(terr[`${a},${b}`])));
+      const edge = painted.filter(k => touching(k).some(([a, b]) => !own.has(`${a},${b}`)));
+      const foes = Object.keys(terr).filter(k => terr[k] && !ours.has(terr[k]));
+      if (foes.length) {
+        // Hexes touching the enemy first; if fewer than 3, the edge hexes nearest the enemy fill the rest.
+        const nearFoe = k => Math.min(...foes.map(f => Math.hypot(at(k)[0] - at(f)[0], at(k)[1] - at(f)[1])));
+        ends = spread(frontline.filter(k => k !== depot), depot, 3);
+        if (ends.length < 3) ends = ends.concat(spread(edge.filter(k => k !== depot && !ends.includes(k)).sort((a, b) => nearFoe(a) - nearFoe(b)).slice(0, 8), depot, 3 - ends.length));
+      } else ends = spread(edge.filter(k => k !== depot), depot, 3);
+    } else if (ours.has(p.controller) && towns.length > 1) {
+      depot = towns.find(k => ['city', 'hive'].includes(byKey.get(k)?.feature)) || towns[0];
+      ends = spread(towns.filter(k => k !== depot), depot, 3);
+    }
+    const supply = depot ? ends.filter(k => Math.hypot(at(k)[0] - at(depot)[0], at(k)[1] - at(depot)[1]) > 18).map(k => [...at(depot), ...at(k)]) : [];
     // Necron extras: gauss arcs from our hex into each front hex, and a glyph ring on any held tomb complex.
     const arcs = frontPick.map(t => {
       const k = Object.keys(terr).find(kk => { const [x, y] = hexCenter(...kk.split(',').map(Number)); return x === t.x && y === t.y; });
