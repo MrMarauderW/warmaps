@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark; /* native dropdown lists and scrollbars use dark colours */
   --bg: #0e0a06;
   --panel: #15100a;
   --panel-2: #1e170e;
@@ -441,3 +442,7 @@ body[data-view=story] #side { position: static; width: auto; max-width: 720px; m
 #btn-story.on { border-color: var(--accent); color: var(--accent); }
 @keyframes drawer-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { #story-drawer { animation: none; } }
+
+/* Dropdown lists: readable text in every army profile (Windows draws them with these colours) */
+option { background: var(--panel); color: var(--text); }
+option:checked { background: var(--panel-2); color: var(--text); }

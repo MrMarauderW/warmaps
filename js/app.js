@@ -1102,6 +1102,7 @@ function renderToolbar() {
 }
 
 function factionOptions(cur, none = 'Unclaimed') {
+  if (!D().factions.length) return `<option value="">${none} (add factions in the Factions tab first)</option>`;
   return `<option value="">${none}</option>` + D().factions.map(f => `<option value="${esc(f.id)}" ${f.id === cur ? 'selected' : ''}>${esc(f.name)}</option>`).join('');
 }
 
@@ -1576,7 +1577,8 @@ function addPlanet(pt) {
   const id = uid('pl');
   mutate(`Add planet to ${curSys().name}`, d => {
     const s = d.systems.find(x => x.id === sid);
-    s.planets.push({ id, name: `${s.name} ${ROMAN[s.planets.length] || s.planets.length + 1}`, type: 'temperate', orbit, angle, size: 14, controller: '', notes: '' });
+    // A new planet starts with the system's owner, so a system claimed before it had planets stays claimed.
+    s.planets.push({ id, name: `${s.name} ${ROMAN[s.planets.length] || s.planets.length + 1}`, type: 'temperate', orbit, angle, size: 14, controller: s.controller || '', notes: '' });
   });
   select({ kind: 'planet', id, sys: sid }, true);
 }
@@ -1765,7 +1767,7 @@ function newCampaignDialog() {
     S.level = 'sector'; S.systemId = null; S.sel = null;
     setDirty(true);
     render(); fit();
-    toast('Campaign created. Press Save to publish it.');
+    toast(factions.length ? 'Campaign created. Press Save to publish it.' : 'Campaign created. Add your armies in the Factions tab first, then build the map. Press Save to publish.');
   };
 }
 
