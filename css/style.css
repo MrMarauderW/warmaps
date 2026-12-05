@@ -425,3 +425,8 @@ body[data-view=story] #side { position: static; width: auto; max-width: 720px; m
   #crumbs { grid-row: 3; }
   #campaign { grid-row: 4; }
 }
+
+/* "New since your last visit" tag and the journal's battle catch-up */
+.new { display: inline-block; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; padding: 1px 6px; margin-right: 6px; border-radius: 3px; background: var(--accent); color: var(--bg, #111); vertical-align: 1px; }
+.jnews { border: 1px solid var(--accent); border-radius: 6px; padding: 4px 10px 8px; margin: 10px 0; }
+.jnews ul { margin: 4px 0 6px; padding-left: 18px; }

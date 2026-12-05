@@ -103,7 +103,7 @@ const journalKey = () => `warmaps.story.${loc.owner}/${loc.repo}/${S.slug}`.toLo
 function cleanJournal(j) {
   const ID_KEYS = new Set(['id', 'faction', 'myFaction']), NUM_KEYS = new Set(['progress', 'captives']);
   const walk = (v, key) => {
-    if (Array.isArray(v)) return v.filter(x => isObj(x)).map(x => walk(x));
+    if (Array.isArray(v)) return v.map(x => (isObj(x) ? walk(x) : typeof x === 'string' ? cleanId(x) : '')).filter(x => x !== '');
     if (isObj(v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, key === 'counters' ? cleanNum(x, 0) : walk(x, k)]));
     if (typeof v === 'boolean') return v;
     if (ID_KEYS.has(key)) return cleanId(v);
@@ -113,6 +113,16 @@ function cleanJournal(j) {
   const out = Object.assign(emptyJournal(), isObj(j) ? walk(j) : {});
   if (!isObj(out.profiles)) out.profiles = {};
   return out;
+}
+// Battles recorded since this browser last opened the campaign get a "New" tag for this visit.
+S.fresh = new Set();
+function markFresh() {
+  const key = `warmaps.seen.${journalKey().replace(/^warmaps\.story\./, '')}`;
+  let seen = null;
+  try { seen = JSON.parse(store.get(key) || 'null'); } catch { seen = null; }
+  const ids = D().battles.map(b => b.id);
+  S.fresh = new Set(Array.isArray(seen) ? ids.filter(id => !seen.includes(id)) : []);
+  store.set(key, JSON.stringify(ids));
 }
 function loadJournal() {
   try { journal = cleanJournal(JSON.parse(store.get(journalKey()) || 'null')); } catch { journal = emptyJournal(); }
@@ -419,6 +429,7 @@ async function loadCampaign(slug) {
   S.sel = null; S.battleDraft = null;
   setDirty(false);
   loadJournal();
+  if (!STORY_VIEW) markFresh();
 }
 
 function pickSlug() {
@@ -559,11 +570,13 @@ function fit() {
     box = { x: b.x - m, y: b.y - m * 2, w: b.w + m * 2, h: b.h + m * 3 };
   }
   const r = svg.getBoundingClientRect();
-  const visH = Math.max(120, r.height - (isPhone() ? 170 : 0));
+  // Leave room at the top for the brush palette on planet maps, so it doesn't cover the chart's title.
+  const top = S.level === 'planet' && S.edit && !isPhone() ? 64 : 0;
+  const visH = Math.max(120, r.height - (isPhone() ? 170 : 0) - top);
   if (r.width && r.height) {
     const k = Math.max(box.w / r.width, box.h / visH);
     const w = r.width * k, h = r.height * k;
-    S.vb = { x: box.x + box.w / 2 - w / 2, y: box.y + box.h / 2 - visH * k / 2, w, h };
+    S.vb = { x: box.x + box.w / 2 - w / 2, y: box.y + box.h / 2 - (visH / 2 + top) * k, w, h };
   } else S.vb = box;
   applyVB();
 }
@@ -1094,7 +1107,7 @@ const sel = (target, key, opts) => `<select data-target="${target}" data-bind="$
 const notes = t => t ? `<p class="notes">${esc(t).replace(/\n/g, '<br>')}</p>` : '';
 const where = (sysId, planetId) => {
   const s = sys(sysId), p = s?.planets.find(x => x.id === planetId);
-  return s ? `${esc(s.name)}${p ? ` › ${esc(p.name)}` : ''}` : 'Unknown location';
+  return s ? (p && p.name === s.name ? esc(p.name) : `${esc(s.name)}${p ? ` › ${esc(p.name)}` : ''}`) : 'Unknown location';
 };
 
 function battleCard(b) {
@@ -1104,7 +1117,7 @@ function battleCard(b) {
       : `<span class="res" style="--c:${esc(fColor(b[b.winner]))}">${esc(fName(b[b.winner]))} victory</span>`;
   const change = b.change ? `<div class="change">${esc(b.change.name)}: ${chip(b.change.from)} → ${chip(b.change.to)}</div>` : '';
   return `<article class="battle">
-    <header><h4>${esc(b.title || 'Untitled battle')}</h4>${result}</header>
+    <header><h4>${S.fresh.has(b.id) ? '<span class="new" title="Recorded since your last visit">New</span>' : ''}${esc(b.title || 'Untitled battle')}</h4>${result}</header>
     <div class="vs">${chip(b.attacker)}<span>vs</span>${chip(b.defender)}</div>
     ${change}
     <div class="meta">${b.points || b.size ? `${battleSize(battlePoints(b)).label} (${battlePoints(b)} pts) · ` : ''}${b.date ? `${esc(b.date)} · ` : ''}${s ? `<a href="#" data-goto="${esc(b.system)}" data-planet="${esc(b.planet || '')}">${where(b.system, b.planet)}</a>` : where(b.system, b.planet)}${b.players ? ` · ${esc(b.players)}` : ''}${b.recordedBy ? ` · recorded by ${esc(b.recordedBy)}` : ''}${b.editedBy ? ` · edited by ${esc(b.editedBy)}` : ''}</div>
@@ -1123,7 +1136,7 @@ function latestCard() {
     const res = !b.winner ? 'no result yet' : b.winner === 'draw' ? `${esc(fName(b.attacker))} and ${esc(fName(b.defender))} drew`
       : `<strong style="color:${esc(fColor(b[b.winner]))}">${esc(fName(b[b.winner]))}</strong> beat ${esc(fName(b[b.winner === 'attacker' ? 'defender' : 'attacker']))}`;
     const ch = b.change ? ` <span class="muted">· ${esc(b.change.name)} now ${esc(fName(b.change.to))}</span>` : (b.noChange && b.winner ? ' <span class="muted">· nothing changed hands</span>' : '');
-    return `<li><a href="#" data-goto="${esc(b.system)}" data-planet="${esc(b.planet || '')}">${where(b.system, b.planet)}</a>: ${res}${ch}</li>`;
+    return `<li>${S.fresh.has(b.id) ? '<span class="new" title="Recorded since your last visit">New</span> ' : ''}<a href="#" data-goto="${esc(b.system)}" data-planet="${esc(b.planet || '')}">${where(b.system, b.planet)}</a>: ${res}${ch}</li>`;
   }).join('');
   return `<section class="card summary"><h3>Latest battles</h3><ul>${lines}</ul></section>`;
 }
@@ -1303,7 +1316,7 @@ function battleForm() {
     <div class="grid2">${field('Attacker', `<select name="attacker">${fopts(b.attacker)}</select>`)}${field('Defender', `<select name="defender">${fopts(b.defender)}</select>`)}</div>
     ${b.attacker && b.attacker === b.defender ? '<p class="preview warn">Attacker and defender are the same faction.</p>' : ''}
     ${field('Result', `<select name="winner"><option value="" ${!b.winner ? 'selected' : ''}>Choose the result…</option><option value="attacker" ${b.winner === 'attacker' ? 'selected' : ''}>${esc(fName(b.attacker))} (attacker) won</option><option value="defender" ${b.winner === 'defender' ? 'selected' : ''}>${esc(fName(b.defender))} (defender) won</option><option value="draw" ${b.winner === 'draw' ? 'selected' : ''}>Draw</option></select>`)}
-    <label class="check" title="Untick if the battle didn't change who holds the place"><input type="checkbox" name="transfer" ${b.transfer ? 'checked' : ''}> Winner takes control of the ${b.planet ? 'planet' : 'system'}</label>
+    ${field('Ground', `<select name="ground" title="Raids and skirmishes often leave the map as it was"><option value="take" ${b.transfer ? 'selected' : ''}>Winner takes the ${b.planet ? 'planet' : 'system'}</option><option value="keep" ${b.transfer ? '' : 'selected'}>Nothing changes hands (a raid, or already updated)</option></select>`)}
     ${battlePreview(b)}
     ${b.planet ? `<label class="check" title="After saving, open the planet map with the Territory tool ready in the winner's colour"><input type="checkbox" name="paintAfter" ${b.paintAfter ? 'checked' : ''}> Then paint the captured ground on the planet map</label>` : ''}
     ${field('Players (optional)', `<input name="players" value="${esc(b.players)}" placeholder="e.g. Dragos vs Andrei">`)}
@@ -1397,6 +1410,34 @@ function faithOf(my, adj = 0) {
   return { ...r, v: clamp(Math.round((v + adj) * 10) / 10, 0, 10) };
 }
 const FAITH_STATES = [[8, 'Zealous'], [4.5, 'Steadfast'], [3, 'Wavering'], [1, 'Faltering'], [0, 'Broken']];
+// What the journal could pick up from battles your faction fought that it hasn't seen yet.
+function journalNews() {
+  const T = STORY[themeId()] || STORY.original, j = J(), my = myFaction(), A = T.after;
+  if (!my || !A) return [];
+  if (!Array.isArray(j.seen)) { j.seen = D().battles.map(b => b.id); saveJournal(); return []; }
+  const tracked = trackedPlanets();
+  return D().battles.filter(b => !j.seen.includes(b.id) && b.winner && (b.attacker === my || b.defender === my)).map(b => {
+    const won = b.winner !== 'draw' && b[b.winner] === my, actions = [];
+    const key = b.planet ? `${b.system}/${b.planet}` : '', pk = key && planetByKey(key);
+    if (won && A.win) {
+      const c = T.counters.find(x => x.id === A.win.counter), n = A.win.amount(battlePoints(b));
+      if (c) actions.push({ label: `+${n} ${c.label}`, run: () => { j.counters[c.id] = Math.min(c.max, (j.counters[c.id] ?? c.min) + n); } });
+    }
+    if (won && pk && A.advance) {
+      const w = j.worlds.find(x => x.planet === key), i = w ? A.advance.indexOf(w.state || A.advance[0]) : -1;
+      if (i >= 0 && i < A.advance.length - 1) actions.push({ label: `Wake ${pk.p.name}: ${A.advance[i]} to ${A.advance[i + 1]}`, run: () => { w.state = A.advance[i + 1]; } });
+    } else if (won && pk) {
+      const took = b.change?.to === my, state = took ? A.taken : A.raided;
+      if (state && !tracked.has(key)) actions.push({ label: `Add ${pk.p.name} to ${T.worlds.title} as ${state}`, run: () => j.worlds.push({ planet: key, state, note: b.title || '' }) });
+      else if (state && tracked.has(key)) actions.push({ label: `Mark ${pk.p.name} as ${state}`, run: () => { const w = j.worlds.find(x => x.planet === key); if (w) w.state = state; } });
+    }
+    if (!won && b.winner !== 'draw' && b.change?.from === my && pk && tracked.has(key) && A.lost) {
+      actions.push({ label: `Mark ${pk.p.name} as ${A.lost}`, run: () => { const w = j.worlds.find(x => x.planet === key); if (w) w.state = A.lost; } });
+    }
+    return { b, won, actions };
+  });
+}
+
 function panelStory() {
   const T = STORY[themeId()] || STORY.original, j = J(), my = myFaction(), matches = profileFactions();
   const opt = (list, cur) => list.map(v => `<option ${v === cur ? 'selected' : ''}>${esc(v)}</option>`).join('');
@@ -1411,6 +1452,14 @@ function panelStory() {
     h += `<p class="muted small">There's no ${esc(THEMES[themeId()].name)} faction in this campaign yet, so rivalries can't show your record. Add one in the Factions tab, or pick another army.</p>`;
   } else {
     h += field('I play', `<select data-jpath="myFaction" title="Your faction: used for your rivalries and to suggest your worlds"><option value="">Choose your faction…</option>${D().factions.map(f => `<option value="${esc(f.id)}" ${f.id === my ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select>`);
+  }
+
+  // battles your faction fought since you last looked, with one-click journal updates
+  const news = journalNews();
+  if (news.length) {
+    h += `<section class="jnews"><h3>Since your last entry</h3>` + news.map(n => `<div class="jrow"><div class="row"><strong>${esc(n.b.title || 'Untitled battle')}</strong><span class="muted small">${n.won ? 'won' : n.b.winner === 'draw' ? 'draw' : 'lost'} · ${where(n.b.system, n.b.planet)}</span></div>
+      ${n.actions.length ? `<ul class="small">${n.actions.map(a => `<li>${esc(a.label)}</li>`).join('')}</ul>` : '<p class="muted small">Nothing to update.</p>'}
+      <div class="row">${n.actions.length ? `<button class="primary" data-jnews="${esc(n.b.id)}" data-apply="1" title="Make these changes to your journal">Apply</button>` : ''}<button data-jnews="${esc(n.b.id)}" title="Leave the journal as it is">${n.actions.length ? 'Skip' : 'OK'}</button></div></div>`).join('') + '</section>';
   }
 
   // counters
@@ -1438,7 +1487,7 @@ function panelStory() {
       <input data-jpath="worlds.${i}.note" value="${esc(w.note || '')}" placeholder="Notes"></div>`;
   }).join('');
   const tracked = trackedPlanets();
-  h += `<div class="row"><select id="j-world"><option value="">Add a world…</option>${allPlanets().filter(x => !tracked.has(x.key)).map(x => `<option value="${esc(x.key)}">${esc(x.s.name)} › ${esc(x.p.name)}</option>`).join('')}</select>${my ? `<button data-jheld title="Add every world ${esc(fName(my))} holds">Add worlds I hold</button>` : ''}</div>`;
+  h += `<div class="row"><select id="j-world"><option value="">Add a world…</option>${allPlanets().filter(x => !tracked.has(x.key)).map(x => `<option value="${esc(x.key)}">${esc(x.s.name)} › ${esc(x.p.name)}</option>`).join('')}</select>${my && !W.pickOnly ? `<button data-jheld title="Add every world ${esc(fName(my))} holds">Add worlds I hold</button>` : ''}</div>`;
 
   // objectives
   const O = T.objectives;
@@ -1584,7 +1633,7 @@ function readBattleForm(form) {
     title: f.get('title') || '', date: f.get('date') || '',
     system: f.get('system') || '', planet: f.get('planet') || '',
     attacker: f.get('attacker') || '', defender: f.get('defender') || '', winner: f.get('winner') || '',
-    points: clamp(Number(f.get('points')) || 1000, 100, 5000), transfer: f.get('transfer') === 'on', paintAfter: f.get('paintAfter') === 'on', players: f.get('players') || '', notes: f.get('notes') || '',
+    points: clamp(Number(f.get('points')) || 1000, 100, 5000), transfer: f.get('ground') !== 'keep', paintAfter: f.get('paintAfter') === 'on', players: f.get('players') || '', notes: f.get('notes') || '',
   });
 }
 
@@ -1637,6 +1686,10 @@ function saveBattle(form) {
   toast(rec.change && b.transfer ? `${rec.change.name} is now ${fName(rec.change.to)}. Press Save to publish.` : 'Battle saved. Press Save to publish.');
 }
 
+// Raiders strike and vanish: their battles default to leaving the map as it was.
+const RAIDERS = new Set(['drukhari']);
+const isRaider = fid => RAIDERS.has(faction(fid)?.race);
+
 function newBattle(sysId = '', planetId = '') {
   const system = sysId || S.systemId || (S.sel?.kind === 'system' ? S.sel.id : '');
   const s = sys(system);
@@ -1646,7 +1699,7 @@ function newBattle(sysId = '', planetId = '') {
   S.battleDraft = {
     _new: true, title: '', date: today(), system, planet: planetId,
     attacker, defender: defender || D().factions.find(f => f.id !== attacker)?.id || '',
-    winner: '', transfer: true, players: '', notes: '',
+    winner: '', transfer: !isRaider(attacker), players: '', notes: '',
   };
   S.tab = 'battles';
   setSheet('full');
@@ -2147,10 +2200,12 @@ panel.addEventListener('change', e => {
   if (el.id === 'bfilter') { S.battleFilter = el.checked; renderPanel(); return; }
   if (el.id === 'race-pick') { if (el.value) addFaction(el.value === 'custom' ? '' : el.value); return; }
   if (el.form?.id === 'battle-form') {
-    if (['system', 'planet', 'attacker', 'defender', 'winner', 'transfer', 'paintAfter', 'points'].includes(el.name)) {
+    if (el.name === 'ground') S.battleDraft.groundSet = true;
+    if (['system', 'planet', 'attacker', 'defender', 'winner', 'ground', 'paintAfter', 'points'].includes(el.name)) {
       const prevSystem = S.battleDraft.system, prevPlanet = S.battleDraft.planet;
       readBattleForm(el.form);
       const b = S.battleDraft;
+      if (!b.groundSet) b.transfer = !isRaider(b.attacker); // until the GM picks, raiders leave the map as it was
       if (el.name === 'system' && b.system !== prevSystem) b.planet = '';
       if ((el.name === 'system' || el.name === 'planet') && (b.system !== prevSystem || b.planet !== prevPlanet)) {
         const s = sys(b.system), p = s?.planets.find(x => x.id === b.planet);
@@ -2221,6 +2276,14 @@ panel.addEventListener('click', e => {
     J().counters[c.id] = clamp(v, c.min, c.max); saveJournal(); renderPanel();
     return;
   }
+  if (b.dataset.jnews) {
+    const n = journalNews().find(x => x.b.id === b.dataset.jnews);
+    if (n && b.dataset.apply) n.actions.forEach(a => a.run());
+    J().seen.push(b.dataset.jnews);
+    saveJournal(); renderPanel();
+    if (!STORY_VIEW) renderMap();
+    return;
+  }
   if (b.dataset.jheld !== undefined) {
     const have = trackedPlanets();
     allPlanets().filter(x => x.p.controller === myFaction() && !have.has(x.key)).forEach(x => J().worlds.push({ planet: x.key, state: '', note: '' }));
@@ -2260,7 +2323,7 @@ panel.addEventListener('click', e => {
   else if (b.dataset.battleCancel !== undefined) { S.battleDraft = null; renderPanel(); }
   else if (b.dataset.battleEdit) {
     const bt = D().battles.find(x => x.id === b.dataset.battleEdit);
-    S.battleDraft = { ...bt, transfer: false };
+    S.battleDraft = { ...bt, transfer: false, groundSet: true };
     S.tab = 'battles'; renderPanel();
   } else if (b.dataset.battleDel) {
     if (confirm('Delete this battle? Control changes it made stay as they are. The deletion is noted in Recent changes.')) mutate('Delete battle', d => {

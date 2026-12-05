@@ -27,11 +27,15 @@ Do this before inviting anyone you don't know well.
 
 Invited editors can still save campaigns (the `data` branch) but can't change the site.
 
-## 4. Invite editors
+## 4. Optional: invite editors
+
+Only needed if players will edit the map themselves. If you run the campaign as GM, skip this step and step 5.
 
 **Settings → Collaborators → Add people**. They accept the invite, open the map and press **Log in to edit**.
 
 ## 5. Optional: "Log in with GitHub" instead of tokens
+
+Only worth it if you invited editors in step 4.
 
 Without this, editors log in by pasting a GitHub token (the login window explains how). With it, they press one button and approve on GitHub. It takes about 15 minutes, once.
 

@@ -4,7 +4,7 @@ An interactive map for tracking tabletop wargame campaigns: the sector and its s
 
 **Live map:** https://mrmarauderw.github.io/warmaps/
 
-Anyone with the link can view. Only invited players can edit.
+Anyone with the link can view. The campaign is run by a GM (game master), who records battles and keeps the map up to date. Players just open the link.
 
 ## What's on the map
 
@@ -13,19 +13,21 @@ Anyone with the link can view. Only invited players can edit.
 - **Planet maps:** select a planet and press **Open planet map** (or double-click it) to see its surface as an inked hex chart: terrain, rivers, cities, ruins and more, shaped by the planet's type and how close it orbits its star. Every planet's terrain is unique and fixed. Each planet's map size (small 16×16, medium 32×32 or large 64×64) is rolled once and never changes. Editors use the **Territory** tool to paint which faction holds which ground.
 - **Pins:** fleets, fortresses, objectives, relics, portals and notes, coloured by faction.
 - **Hazards:** warp storms, ion storms, asteroid fields and gravity rifts, drawn as animated areas. Place one with the Pin tool, pick the hazard icon and its type, then set its size in the panel.
-- **Info tab:** the latest battles and what changed hands, territory, each faction's record, and **Recent changes**: who changed what, including owner changes made by hand, edited and deleted battles.
-- **Battles tab:** every battle with attacker, defender, result, players and what changed hands.
+- **Info tab:** the latest battles (tagged *New* if they were recorded since your last visit) and what changed hands, territory, each faction's record, and **Recent changes**: who changed what, including owner changes made by hand, edited and deleted battles.
+- **Battles tab:** every battle with attacker, defender, result, points played, players and what changed hands. Battles are labelled by size from their points: Skirmish (500), Battle (1000), Decisive (1500) and Invasion (2000 or more).
 - **Factions tab:** each faction's record, plus where their fleets and other pins are. Tap one to jump to it.
-- **Story:** press *Story* in the top bar to open a private journal in its own window, handy on a second screen during a game. It holds objectives, rivalries (with your record against each rival worked out from the battle log), plot threads, and a tracker that fits your army: *Tomb worlds* awakening for Necron, *Raid targets* and captives for Drukhari, *Worlds under protection* and *Faith in the Emperor* for Imperium. Faith rises with victories and falls with defeats, weighted by the points played. The journal is kept only in your browser, for that campaign, and never shared. Use *Download journal* to back it up.
+- **Story:** press *Story* in the top bar to open a private journal in its own window, handy on a second screen during a game. It holds objectives, rivalries (with your record against each rival worked out from the battle log), plot threads, and a tracker that fits your army: *Tomb worlds* awakening for Necron, *Raid targets* and captives for Drukhari, *Worlds under protection* and *Faith in the Emperor* for Imperium. Faith rises with victories and falls with defeats, weighted by the points played. When your faction fights a battle, the journal offers a one-click catch-up under *Since your last entry*, such as *+1 Legions awakened* and waking a tomb world a step after a win there, or captives and a new raid target after a Drukhari raid. Necron tomb worlds are picked by hand, can lie under any faction's flag, and only go dormant or desecrated when you set it yourself. The journal is kept only in your browser, for that campaign, and never shared. Use *Download journal* to back it up.
 - **Several campaigns:** switch between them with the picker at the top. Archived campaigns stay viewable but can't be changed.
 
-**Army profiles:** pick *Imperium* (the default), *Necron* or *Drukhari* from *Army* in the top bar to change how the whole site looks for you: colours, fonts, frames, backdrops and icons. The campaign itself doesn't change, and other people keep their own choice. The faction profiles are original fan-made designs, not official artwork.
+**Army profiles:** pick *Imperium* (the default), *Necron* or *Drukhari* from *Army* in the top bar to change how the whole site looks for you: colours, fonts, frames, backdrops and icons. The campaign itself doesn't change, and other people keep their own choice. Each army has its own animations: Necron glyphs and glowing gates, Drukhari runes and wisps, and for the Imperium, candles on the chart frame, transports flying between held worlds and target locks on enemy worlds next door. Turn on reduced motion in your device settings to switch them off. The faction profiles are original fan-made designs, not official artwork.
 
 On a phone, the panel slides up from the bottom. Tap the handle to make it bigger.
 
 ## Editing
 
-1. Press **Log in to edit** and follow the steps in the window.
+Editing is for the GM.
+
+1. Press **Log in to edit** and follow the steps in the window. As the repository's owner, use the second link there to make a token that only works on this repository.
 2. Use the toolbar on the left:
 
 | Tool | Key | What it does |
@@ -35,6 +37,7 @@ On a phone, the panel slides up from the bottom. Tap the handle to make it bigge
 | Lane | L | Click two systems to connect them |
 | Planet | P | Inside a system, click near an orbit to add a planet |
 | Pin | I | Choose an icon and a faction, then click to place it |
+| Territory | T | On a planet map, paint which faction holds the ground: 1 hex, 7 hexes, or Fill area for a whole region |
 | Delete | X | Click anything to remove it |
 
    Ctrl+Z undoes, Ctrl+Y redoes, Ctrl+S saves and Esc cancels.
@@ -42,12 +45,12 @@ On a phone, the panel slides up from the bottom. Tap the handle to make it bigge
 
 ### After a game night
 
-1. **Battles → Record battle.** Pick the location first. The defender is filled in with whoever holds it. Choose the result, and the form shows exactly what will change hands, for example *Tarsis Hive: Imperium → Necrons*. Untick *Winner takes control* if it shouldn't. A battle in space doesn't take planets; record the planet to change who holds it. Tick *Then paint the captured ground* to jump straight to the planet map with the winner's colour ready (**Fill area** paints a whole region in one click).
+1. **Battles → Record battle.** Enter the points played. Pick the location first. The defender is filled in with whoever holds it. Choose the result, and the form shows exactly what will change hands, for example *Tarsis Hive: Imperium → Necrons*. Set *Ground* to *Nothing changes hands* for a raid. It starts that way when Drukhari attack. A battle in space doesn't take planets; record the planet to change who holds it. Tick *Then paint the captured ground* to jump straight to the planet map with the winner's colour ready (**Fill area** paints a whole region in one click).
 2. Press **Save**. Viewers see the update within about 5 minutes.
 
 Changed your mind? **Cancel changes** throws away everything since the last save. Hover over any button or map item to see what it does.
 
-If someone else saved while you were editing, both sets of changes are combined automatically.
+If several people edit and someone else saved while you were editing, both sets of changes are combined automatically.
 
 ### Campaigns
 
@@ -56,9 +59,11 @@ From **Menu (⋯)** while editing:
 - **Archive this campaign:** makes it read-only for everyone. It stays in the picker. Use **Unarchive** to reopen it.
 - **Download campaign backup** / **Restore from backup** keep a copy on your computer.
 
-## Inviting players
+## Players
 
-The campaign owner adds players under the repository's **Settings → Collaborators**. They accept the invite, open the map and log in.
+Players don't need an account or a login. Share the link. Each player can pick their army in the top bar and keep a private journal in the Story window. Nothing they do there changes the campaign.
+
+If you'd rather let players record their own battles, invite them as editors. [SETUP.md](SETUP.md) steps 4 and 5 cover that.
 
 ## Run your own group's campaigns
 

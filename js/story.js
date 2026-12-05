@@ -13,6 +13,7 @@ export const STORY = {
       id: 'holdings', title: 'Worlds under protection', tip: 'Worlds you have sworn to hold or retake',
       states: ['Watched', 'Contested', 'Fortified', 'Lost'],
     },
+    after: { win: { counter: 'renown', amount: () => 1 }, taken: 'Watched', lost: 'Lost' },
     objectives: { one: 'sealed order', title: 'Sealed orders', tip: 'Orders only you have read', states: ['Sealed', 'Underway', 'Accomplished', 'Failed'] },
     rivals: { one: 'sworn enemy', title: 'Sworn enemies', tip: 'Foes you have vowed to bring down', heat: ['Under watch', 'Condemned', 'Purge on sight'] },
     hooks: { title: 'Field notes', tip: 'Rumours, intercepted signals and plans for future battles' },
@@ -26,10 +27,14 @@ export const STORY = {
       { id: 'mandate', label: 'Dynastic mandate', tip: 'How firmly your claim to the old crownworlds holds', min: 0, max: 10 },
     ],
     worlds: {
-      id: 'tombs', title: 'Tomb worlds', tip: 'Track each tomb world as it wakes from its long sleep',
+      id: 'tombs', pickOnly: true, title: 'Tomb worlds', tip: 'Track each tomb world as it wakes from its long sleep',
       states: ['Dormant', 'Stirring', 'Awakening', 'Fully awakened', 'Desecrated'],
       progress: true,
     },
+    // Only a few worlds are tomb worlds, chosen by hand, and they can sleep under anyone's flag.
+    // Battles won on one wake it a step further; capturing a world doesn't make it a tomb world.
+    // Nothing puts one back to sleep or desecrates it automatically: that takes a story event the GM decides.
+    after: { win: { counter: 'awakened', amount: () => 1 }, advance: ['Dormant', 'Stirring', 'Awakening', 'Fully awakened'] },
     objectives: { one: 'directive', title: 'Directives', tip: 'Ancient directives only you know', states: ['Sealed', 'Executing', 'Fulfilled', 'Failed'] },
     rivals: { one: 'grudge', title: 'Grudges of the ages', tip: 'Those who have defiled your worlds', heat: ['Noted', 'Condemned', 'Marked for erasure'] },
     hooks: { title: 'Echoes', tip: 'Fragments of memory, prophecy and plans for coming battles' },
@@ -47,6 +52,7 @@ export const STORY = {
       states: ['Marked', 'Scouted', 'Raided', 'Bled dry', 'Abandoned'],
       captives: true,
     },
+    after: { win: { counter: 'captives', amount: pts => Math.max(1, Math.round(pts / 250)) }, taken: 'Raided', raided: 'Raided', lost: 'Abandoned' },
     objectives: { one: 'scheme', title: 'Schemes', tip: 'Plots and ambitions kept from your allies', states: ['Hidden', 'Unfolding', 'Triumphant', 'Foiled'] },
     rivals: { one: 'vendetta', title: 'Vendettas', tip: 'Those who have earned your particular attention', heat: ['Amused', 'Offended', 'Blood debt'] },
     hooks: { title: 'Whispers', tip: 'Rumours, bargains and ideas for future raids' },
