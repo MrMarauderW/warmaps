@@ -142,15 +142,20 @@ function crackles(box, r, accent) {
 
 /* ---------- Imperium ---------- */
 // A small transport shuttling along a lane between two held worlds, engine glowing.
-function shuttle(x1, y1, x2, y2, r, accent, scale) {
-  const len = Math.hypot(x2 - x1, y2 - y1), dur = Math.max(8, len / 22) * (0.8 + r() * 0.4), begin = -(r() * dur);
-  const path = `M${f1(x1)} ${f1(y1)}L${f1(x2)} ${f1(y2)}L${f1(x1)} ${f1(y1)}`;
-  const s = 1.1 * scale;
-  return `<g opacity=".95">
-    <g><circle cx="${f1(-6 * s)}" r="${f1(2.4 * s)}" fill="#ffb44a" opacity=".85" filter="url(#glow)"><animate attributeName="opacity" values=".5;1;.6;.9;.5" dur="0.9s" repeatCount="indefinite"/></circle>
+// A slow convoy plying a lane between two supplied Imperial worlds: a few transports, spaced around the round trip,
+// so some head out while others come back. Each keeps to its own side of the lane.
+function convoy(x1, y1, x2, y2, r, accent, scale, count = 3) {
+  const len = Math.hypot(x2 - x1, y2 - y1), dur = Math.max(30, len / 6) * (0.9 + r() * 0.2), s = 1.1 * scale;
+  const nx = -(y2 - y1) / (len || 1), ny = (x2 - x1) / (len || 1), phase = r();
+  let o = '';
+  for (let i = 0; i < count; i++) {
+    const side = (i % 2 ? 1 : -1) * 3 * scale, ox = nx * side, oy = ny * side;
+    const path = `M${f1(x1 + ox)} ${f1(y1 + oy)}L${f1(x2 + ox)} ${f1(y2 + oy)}L${f1(x1 + ox)} ${f1(y1 + oy)}`;
+    o += `<g opacity=".95"><circle cx="${f1(-6 * s)}" r="${f1(2.4 * s)}" fill="#ffb44a" opacity=".85" filter="url(#glow)"><animate attributeName="opacity" values=".5;1;.6;.9;.5" dur="0.9s" repeatCount="indefinite"/></circle>
       <path d="M${f1(7 * s)} 0L${f1(-4 * s)} ${f1(-3.4 * s)}L${f1(-2 * s)} 0L${f1(-4 * s)} ${f1(3.4 * s)}Z" fill="#c9b48a" stroke="#1a140e" stroke-width="${f1(0.8 * s)}"/>
-      <animateMotion path="${path}" rotate="auto" dur="${f1(dur)}s" begin="${f1(begin)}s" repeatCount="indefinite"/></g>
-  </g>`;
+      <animateMotion path="${path}" rotate="auto" dur="${f1(dur)}s" begin="${f1(-((phase + i / count) % 1) * dur)}s" repeatCount="indefinite"/></g>`;
+  }
+  return o;
 }
 // Targeting brackets that lock onto a world, flash a readout and let go.
 function reticle(x, y, R, r, color) {
@@ -223,7 +228,7 @@ export function flairSVG(ctx) {
   const R = level === 'planet' ? 14 : level === 'system' ? 40 : 44;
   let o = '<g class="flair" pointer-events="none" aria-hidden="true">';
   if (theme === 'original') {
-    for (const l of lanes.slice(0, 10)) o += shuttle(l[0], l[1], l[2], l[3], r, accent, scale);
+    for (const l of lanes.slice(0, 8)) o += convoy(l[0], l[1], l[2], l[3], r, accent, scale);
     for (const l of supply.slice(0, 6)) o += supplyLine(l[0], l[1], l[2], l[3], r, accent);
     for (const l of severed.slice(0, 3)) o += severedLine(l[0], l[1], l[2], l[3]);
     for (const t of [...targets, ...front].slice(0, 4)) o += reticle(t.x, t.y, level === 'planet' ? 22 : 60, r, '#e0523a');

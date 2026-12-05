@@ -953,11 +953,13 @@ function sectorSVG() {
     // Imperium: shuttles on lanes between held worlds, targeting locks on enemy worlds next door.
     const mine = s => ours.has(s.controller) || s.planets.some(p => ours.has(p.controller));
     const enemy = s => (faction(s.controller) && !ours.has(s.controller)) || s.planets.some(p => faction(p.controller) && !ours.has(p.controller));
+    // Convoys only run between worlds still fully in our hands: one enemy-held planet at either end cuts the route.
+    const supplied = s => mine(s) && !enemy(s);
     const lanes = [], targets = new Map();
     for (const [a, b2] of d.lanes) {
       const A = sys(a), B = sys(b2);
       if (!A || !B) continue;
-      if (mine(A) && mine(B)) lanes.push([A.x, A.y, B.x, B.y]);
+      if (supplied(A) && supplied(B)) lanes.push([A.x, A.y, B.x, B.y]);
       if (mine(A) && enemy(B) && !mine(B)) targets.set(B.id, { x: B.x, y: B.y });
       if (mine(B) && enemy(A) && !mine(A)) targets.set(A.id, { x: A.x, y: A.y });
     }
