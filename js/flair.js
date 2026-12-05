@@ -157,6 +157,20 @@ function convoy(x1, y1, x2, y2, r, accent, scale, count = 3) {
   }
   return o;
 }
+// Lasgun volley across the front: three quick bolts, a flash where they land, then a pause before the next burst.
+function lasVolley(x1, y1, x2, y2, r) {
+  const dur = 2.4 + r() * 2.2, begin = -(r() * dur), path = `M${f1(x1)} ${f1(y1)}L${f1(x2)} ${f1(y2)}`;
+  let o = '';
+  for (let i = 0; i < 3; i++) {
+    const t0 = 0.1 + i * 0.06, t1 = t0 + 0.07; // fraction of the cycle: fly fast, then wait unseen
+    o += `<g opacity="0"><path d="M-3.5 0H3.5" stroke="#ffb27a" stroke-width="2.6" opacity=".45" filter="url(#glow)"/><path d="M-3 0H3" stroke="#ff5a2c" stroke-width="1.2" stroke-linecap="round"/>
+      <animateMotion path="${path}" rotate="auto" dur="${f1(dur)}s" begin="${f1(begin)}s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;${t0.toFixed(2)};${t1.toFixed(2)};1"/>
+      <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;${(t0 - 0.001).toFixed(3)};${t0.toFixed(2)};${t1.toFixed(2)};${(t1 + 0.001).toFixed(3)};1" dur="${f1(dur)}s" begin="${f1(begin)}s" repeatCount="indefinite"/></g>`;
+  }
+  const hit = 0.1 + 2 * 0.06 + 0.07;
+  o += `<circle cx="${f1(x2)}" cy="${f1(y2)}" r="3.2" fill="#ff7a3c" opacity="0" filter="url(#glow)"><animate attributeName="opacity" values="0;0;.9;0;0" keyTimes="0;${(hit - 0.08).toFixed(2)};${hit.toFixed(2)};${(hit + 0.08).toFixed(2)};1" dur="${f1(dur)}s" begin="${f1(begin)}s" repeatCount="indefinite"/></circle>`;
+  return o;
+}
 // Targeting brackets that lock onto a world, flash a readout and let go.
 function reticle(x, y, R, r, color) {
   const dur = 9 + r() * 6, begin = -(r() * dur), a = R * 0.55, b = R * 0.22;
@@ -231,6 +245,7 @@ export function flairSVG(ctx) {
     for (const l of lanes.slice(0, 8)) o += convoy(l[0], l[1], l[2], l[3], r, accent, scale);
     for (const l of supply.slice(0, 6)) o += supplyLine(l[0], l[1], l[2], l[3], r, accent);
     for (const l of severed.slice(0, 3)) o += severedLine(l[0], l[1], l[2], l[3]);
+    if (level === 'planet') for (const a of arcs.slice(0, 4)) o += lasVolley(a[0], a[1], a[2], a[3], r);
     for (const t of [...targets, ...front].slice(0, 4)) o += reticle(t.x, t.y, level === 'planet' ? 22 : 60, r, '#e0523a');
     return o + '</g>';
   }

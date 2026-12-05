@@ -1029,8 +1029,13 @@ function planetLevelSVG() {
     const worlds = pick.map(([q, r], i) => { const [x, y] = hexCenter(q, r); return { x, y, id: `${p.id}-${i}` }; });
     const gates = D().pins.filter(x => x.scope === planetScope(p.id) && x.icon === 'portal').map(x => ({ x: x.x, y: x.y, id: x.id }));
     // Front line: enemy-held hexes touching ours (Imperium target locks, Drukhari raids).
-    const terr = p.territory || {}, mine = new Set(spots.map(([q, r]) => `${q},${r}`));
-    const front = Object.entries(terr).filter(([k, f]) => f && !ours.has(f) && neighbours(...k.split(',').map(Number), map.n).some(([a, b]) => mine.has(`${a},${b}`)))
+    const terr = p.territory || {};
+    // Our ground for front-line effects: on a planet we hold, every hex the enemy hasn't painted; otherwise our painted hexes.
+    const mine = new Set(ours.has(p.controller) ? map.tiles.map(t => `${t.q},${t.r}`).filter(k => !(terr[k] && !ours.has(terr[k]))) : spots.map(([q, r]) => `${q},${r}`));
+    // Enemy ground counts the same way: painted enemy hexes, plus unpainted hexes on a planet an enemy holds.
+    const allKeys = map.tiles.map(t => `${t.q},${t.r}`);
+    const enemyHex = k => (terr[k] ? !ours.has(terr[k]) : !!(p.controller && !ours.has(p.controller)));
+    const front = allKeys.filter(k => enemyHex(k) && !mine.has(k) && neighbours(...k.split(',').map(Number), map.n).some(([a, b]) => mine.has(`${a},${b}`))).map(k => [k])
       .map(([k]) => { const [x, y] = hexCenter(...k.split(',').map(Number)); return { x, y }; });
     const frontPick = front.filter((_, i) => i % Math.max(1, Math.floor(front.length / 5)) === 0);
     // Imperium supply lines, at most 3. They start at a city or hive we hold, or at a landing zone if we never had one,
@@ -1049,11 +1054,11 @@ function planetLevelSVG() {
       return out;
     };
     // Cities and hives this side held and then lost (recorded when the GM painted over them).
-    const enemyAt = k => terr[k] && !ours.has(terr[k]);
+    const enemyAt = enemyHex;
     const lost = Object.entries(p.fallen || {}).filter(([k, f]) => ours.has(f) && enemyAt(k)).map(([k]) => k);
     // Our ground: painted hexes, or on a planet we hold, every hex the enemy hasn't painted.
     const ownList = ours.has(p.controller) ? map.tiles.map(t => `${t.q},${t.r}`).filter(k => !enemyAt(k)) : painted;
-    const ownSet = new Set(ownList), foes = Object.keys(terr).filter(enemyAt);
+    const ownSet = new Set(ownList), foes = allKeys.filter(enemyAt);
     const heldTowns = towns.filter(k => ownSet.has(k));
     let depot = heldTowns.find(k => ['city', 'hive'].includes(byKey.get(k)?.feature)) || null, ends = [];
     // No city: a landing zone in the middle of our ground, unless we lost a city (then nothing works).
@@ -1083,7 +1088,7 @@ function planetLevelSVG() {
     const supply = depot ? ends.filter(k => Math.hypot(at(k)[0] - at(depot)[0], at(k)[1] - at(depot)[1]) > 18).map(k => [...at(depot), ...at(k)]) : [];
     // Necron extras: gauss arcs from our hex into each front hex, and a glyph ring on any held tomb complex.
     const arcs = frontPick.map(t => {
-      const k = Object.keys(terr).find(kk => { const [x, y] = hexCenter(...kk.split(',').map(Number)); return x === t.x && y === t.y; });
+      const k = allKeys.find(kk => { const [x, y] = hexCenter(...kk.split(',').map(Number)); return x === t.x && y === t.y; });
       const n = k && neighbours(...k.split(',').map(Number), map.n).find(([a, b]) => mine.has(`${a},${b}`));
       if (!n) return null;
       const [x1, y1] = hexCenter(...n); return [x1, y1, t.x, t.y];
