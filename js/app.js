@@ -8,7 +8,7 @@ import { RACES, raceById, emblem } from './races.js';
 import { merge3 } from './merge.js';
 import { MAP_SIZES, TERRAIN, FEATURES, generatePlanet, planetSVG, mapDefs, mapBounds, hexAt, hexCenter, summary, brushHexes, neighbours } from './planetgen.js';
 import { HAZARDS, DEFAULT_RADIUS, hazardType, hazardDefs, hazardSVG } from './hazards.js';
-import { generateCampaign, LENGTHS, SHAPES } from './randomize.js';
+import { generateCampaign, LENGTHS, SHAPES, PLANET_MAPS, CAPITALS } from './randomize.js';
 
 /* ---------- helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -1935,17 +1935,20 @@ function randomizeDialog() {
     <p>Armies placed, one home system each: ${facs.map(f => `<span class="chip" style="--c:${esc(f.color)}">${emblem(f.race, 13)}${esc(f.name)}</span>`).join(' ')}</p>
     <p class="muted small">Nothing is published until you press Save, and Cancel changes brings the old map back. Story journals keep their notes, but worlds from the old map show as unknown.</p>
     <div class="grid2">${field('Campaign length', `<select name="length">${Object.entries(LENGTHS).map(([k, v]) => `<option value="${k}" title="${esc(v.tip)}">${esc(v.label)}</option>`).join('')}</select>`)}${field('Sector shape', `<select name="shape">${Object.entries(SHAPES).map(([k, v]) => `<option value="${k}" title="${esc(v.tip)}">${esc(v.label)}</option>`).join('')}</select>`)}</div>
-    <p class="muted small" id="rnd-tip">${esc(LENGTHS.short.tip)}. ${esc(SHAPES.open.tip)}.</p>
+    <div class="grid2">${field('Planet maps', `<select name="maps">${Object.entries(PLANET_MAPS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</select>`)}${field('Capitals', `<select name="capitals">${Object.entries(CAPITALS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</select>`)}</div>
+    <p class="muted small" id="rnd-tip"></p>
     <label class="check"><input type="checkbox" name="backup" checked> Download a backup of the current map first</label>
     <div class="row"><button value="go" class="danger">Wipe and randomize</button><button value="cancel">Keep my campaign</button></div>
   </form>`;
-  const tip = () => { const l = LENGTHS[dlg.querySelector('[name=length]').value], s = SHAPES[dlg.querySelector('[name=shape]').value]; $('#rnd-tip').textContent = `${l.tip}. ${s.tip}.`; };
+  const val = n => dlg.querySelector(`[name=${n}]`).value;
+  const tip = () => { $('#rnd-tip').textContent = `${LENGTHS[val('length')].tip}; ${PLANET_MAPS[val('maps')].tip}; ${CAPITALS[val('capitals')].tip}. ${SHAPES[val('shape')].tip}.`; };
   dlg.querySelectorAll('select').forEach(x => x.addEventListener('change', tip));
+  tip();
   dlg.showModal();
   dlg.onclose = () => {
     if (dlg.returnValue !== 'go') return;
     if (dlg.querySelector('input[name=backup]')?.checked) exportJson();
-    const opts = { length: dlg.querySelector('[name=length]').value, shape: dlg.querySelector('[name=shape]').value };
+    const opts = { length: val('length'), shape: val('shape'), maps: val('maps'), capitals: val('capitals') };
     const made = generateCampaign(facs, SECTOR_BOUNDS, opts);
     goSector(); // leave any system or planet view first: those places are about to disappear
     mutate('Randomize campaign', d => {

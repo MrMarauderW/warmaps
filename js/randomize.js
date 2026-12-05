@@ -18,13 +18,23 @@ const SYL = {
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
 
 // Campaign length sets how many systems there are and how big each planet's battle map is.
-// Map sizes: tiny 8×8, small 16×16, major 24×24 (capitals in a long war).
+// Map sizes: tiny 8×8 and small 16×16 for ordinary worlds, major 24×24 for every capital.
 export const LENGTHS = {
-  short: { label: 'Short', tip: '5 to 7 systems, every planet 8×8', area: 0.6, systems: [6, 0.7, 5, 7], sizes: [['tiny', 1]], capital: 'tiny' },
-  standard: { label: 'Standard', tip: '8 to 11 systems, planets 8×8 or 16×16', area: 0.8, systems: [9.5, 1, 8, 11], sizes: [['tiny', 7], ['small', 3]], capital: 'small' },
-  long: { label: 'Long war', tip: '11 to 15 systems, planets 8×8 or 16×16, capitals 24×24', area: 1, systems: [13, 1.1, 11, 15], sizes: [['tiny', 5], ['small', 5]], capital: 'major' },
+  short: { label: 'Short', tip: '5 to 7 systems', area: 0.6, systems: [6, 0.7, 5, 7], sizes: [['tiny', 3], ['small', 1]], capital: 'major' },
+  standard: { label: 'Standard', tip: '8 to 11 systems', area: 0.8, systems: [9.5, 1, 8, 11], sizes: [['tiny', 3], ['small', 2]], capital: 'major' },
+  long: { label: 'Long war', tip: '11 to 15 systems', area: 1, systems: [13, 1.1, 11, 15], sizes: [['tiny', 1], ['small', 1]], capital: 'major' },
 };
 // Sector shape decides where systems may sit, and so how soon borders meet.
+// Planet map sizes the GM can force; "mixed" follows the campaign length's own blend.
+export const PLANET_MAPS = {
+  mixed: { label: 'Mixed', tip: 'planets 8×8 or 16×16 (more 8×8 in shorter campaigns)' },
+  tiny: { label: 'All 8×8', tip: 'every planet 8×8', size: 'tiny' },
+  small: { label: 'All 16×16', tip: 'every planet 16×16', size: 'small' },
+};
+export const CAPITALS = {
+  major: { label: '24×24', tip: 'capitals 24×24', size: 'major' },
+  same: { label: 'Same as other planets', tip: 'capitals the same size as other planets' },
+};
 export const SHAPES = {
   open: { label: 'Open', tip: 'Spread out: room to expand before borders meet' },
   cluster: { label: 'Cluster', tip: 'Packed together: borders touch from the first game' },
@@ -52,10 +62,11 @@ function nameMaker() {
  * @param {Array<{id,name,color,race}>} factions the armies to place, one home each
  * @param {{w:number,h:number}} bounds sector size in map units
  */
-export function generateCampaign(factions, bounds = { w: 1600, h: 1000 }, { length = 'short', shape = 'open' } = {}) {
+export function generateCampaign(factions, bounds = { w: 1600, h: 1000 }, { length = 'short', shape = 'open', maps = 'mixed', capitals = 'major' } = {}) {
   const name = nameMaker();
   const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   const L = LENGTHS[length] || LENGTHS.short;
+  const mapSize = () => PLANET_MAPS[maps]?.size || weighted(L.sizes);
 
   // Star systems, placed according to the sector's shape so none crowd each other.
   // Smaller campaigns use a smaller patch of space, so the map zooms in instead of floating in emptiness.
@@ -89,7 +100,7 @@ export function generateCampaign(factions, bounds = { w: 1600, h: 1000 }, { leng
       return {
         id: `${s.id}-${i + 1}`, name: own ? name() : `${s.name} ${ROMAN[i]}`, type, orbit,
         angle: Math.round(Math.random() * 360 - 180), size: type === 'gas' ? bell(26, 3, 20, 32) : bell(14, 3, 8, 22),
-        ...(type === 'gas' ? {} : { mapSize: weighted(L.sizes) }), controller: '', notes: '',
+        ...(type === 'gas' ? {} : { mapSize: mapSize() }), controller: '', notes: '',
       };
     });
   });
@@ -150,7 +161,7 @@ export function generateCampaign(factions, bounds = { w: 1600, h: 1000 }, { leng
       if (!cap) { cap = s.planets[0]; cap.type = 'temperate'; }
       const race = factions.find(x => x.id === f)?.race;
       if (HOME_TYPE[race]) cap.type = HOME_TYPE[race];
-      cap.controller = f; cap.capital = true; cap.size = Math.max(cap.size, 18); cap.mapSize = L.capital;
+      cap.controller = f; cap.capital = true; cap.size = Math.max(cap.size, 18); cap.mapSize = CAPITALS[capitals]?.size || mapSize();
       cap.notes = 'Capital world.';
     }
   }
