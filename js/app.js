@@ -8,6 +8,7 @@ import { RACES, raceById, emblem } from './races.js';
 import { merge3 } from './merge.js';
 import { MAP_SIZES, TERRAIN, FEATURES, generatePlanet, planetSVG, mapDefs, mapBounds, hexAt, hexCenter, summary, brushHexes, neighbours } from './planetgen.js';
 import { HAZARDS, DEFAULT_RADIUS, hazardType, hazardDefs, hazardSVG } from './hazards.js';
+import { generateCampaign, LENGTHS, SHAPES } from './randomize.js';
 
 /* ---------- helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -74,6 +75,8 @@ const fName = id => faction(id)?.name || 'Unclaimed';
 const sys = id => D().systems.find(s => s.id === id);
 const curSys = () => sys(S.systemId);
 const curPlanet = () => curSys()?.planets.find(p => p.id === S.planetId);
+// Gas giants have no surface to fight over, so they get no planet map.
+const hasGround = p => p && p.type !== 'gas';
 const planetScope = pid => `planet:${pid}`;
 // Each planet's map size is rolled once from its id (35% small, 45% medium, 20% large) and never changes.
 // Planets that already had a size chosen earlier keep it, so painted territory still lines up.
@@ -87,7 +90,7 @@ function rolledSize(p) {
 const defaultMapSize = rolledSize;
 const mapCache = new Map();
 function planetMap(p) {
-  const key = [p.id, p.type, p.orbit, p.mapSize || defaultMapSize(p), p.mapSeed || 0].join('|');
+  const key = [p.id, p.type, p.orbit, p.mapSize || defaultMapSize(p), p.mapSeed || 0, p.capital ? 'cap' : ''].join('|');
   if (!mapCache.has(key)) { if (mapCache.size > 30) mapCache.clear(); mapCache.set(key, generatePlanet({ ...p, mapSize: p.mapSize || defaultMapSize(p) })); }
   return mapCache.get(key);
 }
@@ -190,6 +193,7 @@ function sanitize(d) {
       };
       if (p.mapSize != null && !(p.mapSize in MAP_SIZES)) delete q.mapSize;
       if (p.mapSeed != null) q.mapSeed = cleanNum(p.mapSeed, 0);
+      if ('capital' in p) { if (p.capital === true) q.capital = true; else delete q.capital; }
       if (isObj(p.territory)) {
         q.territory = {};
         for (const [k, v] of Object.entries(p.territory)) if (/^-?\d{1,4},-?\d{1,4}$/.test(k) && cleanId(v)) q.territory[k] = cleanId(v);
@@ -642,6 +646,12 @@ function goSector() {
 function goPlanet(sysId, planetId) {
   const s = sys(sysId);
   if (!s || !s.planets.some(p => p.id === planetId)) return;
+  if (!hasGround(s.planets.find(p => p.id === planetId))) {
+    if (S.level !== 'system' || S.systemId !== sysId) goSystem(sysId);
+    select({ kind: 'planet', id: planetId, sys: sysId });
+    toast('A gas giant has no ground to map.');
+    return;
+  }
   clearTimeout(visTimer);
   S.level = 'planet'; S.systemId = sysId; S.planetId = planetId; S.sel = null; S.laneStart = null;
   if (['system', 'lane', 'planet'].includes(S.tool)) S.tool = 'select';
@@ -1212,7 +1222,7 @@ function panelPlanet(s, p) {
   } else {
     h += `<h2>${esc(p.name)}</h2><div class="row">${claimable(p) ? chip(p.controller) : '<span class="tag" title="No ground to hold: nobody can own it">Unclaimable</span>'}<span class="muted">${esc(p.type || '')} world in ${esc(s.name)}</span></div>${notes(p.notes)}`;
   }
-  h += `<button class="primary block" data-openplanet="${esc(p.id)}" data-sys="${esc(s.id)}" title="See this planet's surface: terrain, cities, ruins and more">Open planet map ›</button>`;
+  h += hasGround(p) ? `<button class="primary block" data-openplanet="${esc(p.id)}" data-sys="${esc(s.id)}" title="See this planet's surface: terrain, cities, ruins and more">Open planet map ›</button>` : '<p class="muted small">A gas giant: no ground to map or fight over.</p>';
   const bs = battlesAt(s.id, p.id);
   if (bs.length) h += `<h3>Battles here (${bs.length})</h3>${[...bs].reverse().map(battleCard).join('')}`;
   if (S.edit) h += `<button class="block" data-newbattle="${esc(s.id)}" data-planet="${esc(p.id)}" title="Log a battle fought on this planet">+ Record battle here</button><button class="danger block" data-del="planet" data-id="${esc(p.id)}" title="Remove this planet">Delete planet</button>`;
@@ -1243,7 +1253,7 @@ function panelLane(id) {
 function panelPlanetMap(p) {
   const map = planetMap(p), sm = summary(map), s = curSys();
   const size = p.mapSize || defaultMapSize(p);
-  let h = `<h2>${esc(p.name)}</h2><div class="row">${claimable(p) ? chip(p.controller) : '<span class="tag">Unclaimable</span>'}<span class="muted">${esc(p.type || '')} world · ${size} (${MAP_SIZES[size]}×${MAP_SIZES[size]} hexes)</span></div>`;
+  let h = `<h2>${esc(p.name)}</h2><div class="row">${claimable(p) ? chip(p.controller) : '<span class="tag">Unclaimable</span>'}<span class="muted">${esc(p.type || '')} world${p.capital ? ' · capital' : ''} · ${MAP_SIZES[size]}×${MAP_SIZES[size]} hexes</span></div>`;
   if (S.sel?.kind === 'hex') {
     const tile = map.tiles[S.sel.r * map.n + S.sel.q];
     const holder = (p.territory || {})[`${S.sel.q},${S.sel.r}`];
@@ -1884,6 +1894,7 @@ function menuDialog() {
       <button value="share">Copy link to this campaign</button>
       <button value="export">Download campaign backup</button>
       ${S.edit ? '<button value="import">Restore from backup…</button>' : ''}
+      ${S.edit ? '<button value="randomize" class="danger">Randomize campaign…</button>' : ''}
       ${token ? '<button value="logout">Log out</button>' : '<button value="login">Log in to edit</button>'}
       <a class="button" href="https://github.com/${esc(loc.owner)}/${esc(loc.repo)}/commits/${esc(loc.branch)}" target="_blank" rel="noopener">Change history on GitHub</a>
       <button value="cancel">Close</button>
@@ -1899,8 +1910,50 @@ function menuDialog() {
     if (v === 'share') { try { await navigator.clipboard.writeText(location.href); toast('Link copied.'); } catch { toast(location.href); } }
     if (v === 'export') exportJson();
     if (v === 'import') $('#import-file').click();
+    if (v === 'randomize') randomizeDialog();
     if (v === 'login') loginDialog();
     if (v === 'logout') { setToken(null); if (S.edit) exitEdit(); renderTop(); toast('Logged out.'); }
+  };
+}
+
+// Replace the whole campaign with a random sector holding one faction per army profile.
+function armyFactions() {
+  const races = [...new Set(Object.values(THEMES).map(t => t.race).filter(Boolean))];
+  return races.map(r => {
+    const have = D().factions.find(f => f.race === r);
+    const race = raceById(r);
+    return have ? { ...have } : { id: r, name: race.name, color: race.color, race: r };
+  });
+}
+function randomizeDialog() {
+  const dlg = $('#dlg'), facs = armyFactions();
+  dlg.innerHTML = `<form method="dialog">
+    <h2>Randomize campaign</h2>
+    <p class="warn">This wipes everything in <strong>${esc(D().meta.name)}</strong>: systems, planets, lanes, pins, battles, painted ground and the change log. A new random sector takes its place.</p>
+    <p>Armies placed, one home system each: ${facs.map(f => `<span class="chip" style="--c:${esc(f.color)}">${emblem(f.race, 13)}${esc(f.name)}</span>`).join(' ')}</p>
+    <p class="muted small">Nothing is published until you press Save, and Cancel changes brings the old map back. Story journals keep their notes, but worlds from the old map show as unknown.</p>
+    <div class="grid2">${field('Campaign length', `<select name="length">${Object.entries(LENGTHS).map(([k, v]) => `<option value="${k}" title="${esc(v.tip)}">${esc(v.label)}</option>`).join('')}</select>`)}${field('Sector shape', `<select name="shape">${Object.entries(SHAPES).map(([k, v]) => `<option value="${k}" title="${esc(v.tip)}">${esc(v.label)}</option>`).join('')}</select>`)}</div>
+    <p class="muted small" id="rnd-tip">${esc(LENGTHS.short.tip)}. ${esc(SHAPES.open.tip)}.</p>
+    <label class="check"><input type="checkbox" name="backup" checked> Download a backup of the current map first</label>
+    <div class="row"><button value="go" class="danger">Wipe and randomize</button><button value="cancel">Keep my campaign</button></div>
+  </form>`;
+  const tip = () => { const l = LENGTHS[dlg.querySelector('[name=length]').value], s = SHAPES[dlg.querySelector('[name=shape]').value]; $('#rnd-tip').textContent = `${l.tip}. ${s.tip}.`; };
+  dlg.querySelectorAll('select').forEach(x => x.addEventListener('change', tip));
+  dlg.showModal();
+  dlg.onclose = () => {
+    if (dlg.returnValue !== 'go') return;
+    if (dlg.querySelector('input[name=backup]')?.checked) exportJson();
+    const opts = { length: dlg.querySelector('[name=length]').value, shape: dlg.querySelector('[name=shape]').value };
+    const made = generateCampaign(facs, SECTOR_BOUNDS, opts);
+    goSector(); // leave any system or planet view first: those places are about to disappear
+    mutate('Randomize campaign', d => {
+      d.factions = facs; d.systems = made.systems; d.lanes = made.lanes; d.pins = made.pins; d.battles = []; d.log = [];
+      d.meta.subtitle = '';
+      syncOwnership(d, false); // settle who holds each system now, so the log only records the randomize itself
+      addLog(d, `Campaign randomized (${LENGTHS[opts.length].label}, ${SHAPES[opts.shape].label}): ${made.systems.length} systems, ${facs.map(f => f.name).join(', ')}`);
+    });
+    S.sel = null; fit(); render();
+    toast(`New sector: ${made.systems.length} systems. Press Save to publish it, or Cancel changes to undo.`);
   };
 }
 
@@ -2250,6 +2303,7 @@ onPanels('change', e => {
     o[key] = val;
   }, { panel: structural || key === 'hazard' || key === 'icon' || key === 'mapSize' || key === 'type' });
   if (key === 'mapSize') { S.sel = null; fit(); }
+  if (key === 'type' && S.level === 'planet' && !hasGround(curPlanet())) goSystem(S.systemId);
 });
 onPanels('input', e => {
   const el = e.target;
@@ -2405,7 +2459,9 @@ applyTheme(store.get('warmaps.theme') || 'original');
   const [hs, hp] = hash.split('/');
   if (hs && sys(hs)) {
     S.level = 'system'; S.systemId = hs;
-    if (hp && sys(hs).planets.some(p => p.id === hp)) { S.level = 'planet'; S.planetId = hp; }
+    const hpl = hp && sys(hs).planets.find(p => p.id === hp);
+    if (hpl && hasGround(hpl)) { S.level = 'planet'; S.planetId = hp; }
+    else if (hpl) S.sel = { kind: 'planet', id: hp, sys: hs }; // gas giant: show it selected in its system
   }
   render();
   if (STORY_VIEW) { chan?.postMessage({ type: 'hello', key: journalKey() }); return; }

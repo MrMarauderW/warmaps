@@ -2,7 +2,8 @@
 // and a seed. The same planet always gets the same map.
 // Feature counts follow a bell curve, so most planets are moderately interesting and some are plain.
 
-export const MAP_SIZES = { small: 16, medium: 32, large: 64 };
+// tiny/major are used by random sectors (8, 16 and 24 hexes); medium/large stay for older campaigns' maps.
+export const MAP_SIZES = { tiny: 8, small: 16, major: 24, medium: 32, large: 64 };
 export const HEX = 10;                       // hex "radius" in map units
 const W3 = Math.sqrt(3);
 
@@ -202,7 +203,10 @@ export function generatePlanet(planet) {
   const type = planet.type || 'temperate';
   const r = rngFrom(`${planet.id}|${planet.mapSeed || 0}|${type}|${n}`);
   const { w: bw } = mapBounds(n);
-  const heightN = fbm(r, bw, bw, 3), moistN = fbm(r, bw, bw, 2), varN = fbm(r, bw, bw, 5);
+  // Tiny maps vary terrain over shorter distances, so 64 hexes still hold several kinds of ground.
+  // Keep k a whole number: the noise grid only lines up with whole multiples.
+  const k = n <= 8 ? 3 : 1;
+  const heightN = fbm(r, bw, bw, 3 * k), moistN = fbm(r, bw, bw, 2 * k), varN = fbm(r, bw, bw, 5 * k);
   // Distance from the star sets the base temperature: inner orbits hot, outer orbits cold.
   const orbit = Math.max(1, planet.orbit || 3);
   const baseT = Math.max(0, Math.min(1, 1.02 - (orbit - 1) * 0.15));
@@ -277,6 +281,16 @@ export function generatePlanet(planet) {
     if (!FEATURES[kind]) continue;
     const k = countFor(r, mean, scale);
     for (let i = 0; i < k; i++) place(kind, rules[kind] || land);
+  }
+  // Tiny maps and capitals always get something worth fighting over.
+  const top = Object.entries(means).filter(([k]) => FEATURES[k]).sort((a, b) => b[1] - a[1])[0]?.[0];
+  if (n <= 8) {
+    for (let i = 0; i < 3 && tiles.filter(x => x.feature).length < 2; i++) place(top, rules[top] || land);
+    for (let i = 0; i < 3 && tiles.filter(x => x.feature).length < 2; i++) place(tiles.some(land) ? 'ruins' : 'station', () => true);
+  }
+  if (planet.capital) {
+    const seat = type === 'tomb' ? 'tomb' : type === 'hive' ? 'hive' : 'city';
+    if (FEATURES[seat] && !tiles.some(x => x.feature === seat)) place(seat, rules[seat] || land);
   }
   return { n, tiles, rivers, interest };
 }

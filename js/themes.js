@@ -3,6 +3,7 @@
 export const THEMES = {
   original: {
     name: 'Imperium',
+    race: 'imperium', // the army this profile plays; the randomizer places one faction per profile
     tip: 'Soot-stained brass, candle-light and old parchment (fan-made, unofficial)',
     chart: {
       bg: '#110c07', stains: ['#2a1d10', '#1a130b', '#2e2214', '#0f0c08', '#3a2210'], grid: '#8a6a36', stars: '#e6d6b3',
@@ -15,6 +16,7 @@ export const THEMES = {
 
   necron: {
     name: 'Necron',
+    race: 'necrons',
     tip: 'Black stone and living-metal glow (fan-made, unofficial)',
     chart: {
       bg: '#050807', stains: ['#0d2418', '#08170f', '#102a1c', '#0a1a14'], grid: '#46f08a', stars: '#9effc8',
@@ -47,6 +49,7 @@ export const THEMES = {
 
   drukhari: {
     name: 'Drukhari',
+    race: 'drukhari',
     tip: 'Barbed spires and violet shadow (fan-made, unofficial)',
     chart: {
       bg: '#0b0710', stains: ['#2a1035', '#1a0f2a', '#24082a', '#120a1f'], grid: '#c06cff', stars: '#e2c9ff',

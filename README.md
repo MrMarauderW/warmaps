@@ -58,6 +58,9 @@ From **Menu (⋯)** while editing:
 - **New campaign:** starts with an empty map, optionally with the same factions.
 - **Archive this campaign:** makes it read-only for everyone. It stays in the picker. Use **Unarchive** to reopen it.
 - **Download campaign backup** / **Restore from backup** keep a copy on your computer.
+- **Randomize campaign:** wipes the current map and builds a random sector with one home system and capital world for each army that has a profile (Imperium, Necrons, Drukhari), plus fleets, gates and a few hazards. It asks first and can download a backup. Nothing is published until you press Save. Pick:
+  - *Campaign length:* **Short** (5 to 7 systems, every planet map 8×8: suits a game every month or two), **Standard** (8 to 11 systems, 8×8 and 16×16 maps) or **Long war** (11 to 15 systems, 8×8 and 16×16 maps, capitals 24×24).
+  - *Sector shape:* **Open** (room to expand), **Cluster** (borders touch from the first game) or **Corridor** (a chain of systems with one moving front line).
 
 ## Players
 

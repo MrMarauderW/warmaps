@@ -19,6 +19,7 @@ Campaigns are JSON files on a separate branch called `data`. Viewers read them s
 | `js/github.js` | Talking to GitHub: public reads, login checks and saving |
 | `js/merge.js` | Combining two people's edits when they save close together |
 | `js/planetgen.js` | Planet surface maps: hex grid, terrain, rivers, features |
+| `js/randomize.js` | The random sector generator behind Randomize campaign |
 | `js/hazards.js` | Warp storms, ion storms, asteroid fields and gravity rifts |
 | `js/themes.js` | The army profiles: colours, frames, backdrops, icon swaps |
 | `js/flair.js` | Each army's ambient animations (glyphs, wisps, ships, target locks) |
