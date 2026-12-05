@@ -71,7 +71,8 @@ const S = {
 const D = () => S.data;
 const faction = id => D().factions.find(f => f.id === id);
 const fColor = id => faction(id)?.color || NEUTRAL;
-const fName = id => faction(id)?.name || 'Unclaimed';
+// Removed factions keep their name for the battle history.
+const fName = id => faction(id)?.name || (id && D().gone?.[id] ? `${D().gone[id]} (removed)` : 'Unclaimed');
 const sys = id => D().systems.find(s => s.id === id);
 const curSys = () => sys(S.systemId);
 const curPlanet = () => curSys()?.planets.find(p => p.id === S.planetId);
@@ -221,11 +222,33 @@ function sanitize(d) {
     return q;
   });
   d.log = list('log').map(e => Object.fromEntries(Object.entries(e).map(([k, v]) => [k, cleanText(v)])));
+  d.gone = isObj(d.gone) ? Object.fromEntries(Object.entries(d.gone).map(([k, v]) => [cleanId(k), cleanText(v)]).filter(([k]) => k)) : {};
+  return d;
+}
+
+// Drop references to things that no longer exist (older saves, imported backups).
+function repair(d) {
+  const facs = new Set(d.factions.map(f => f.id)), sysIds = new Set(d.systems.map(s => s.id));
+  const pl = new Set(d.systems.flatMap(s => s.planets.map(p => p.id)));
+  for (const s of d.systems) {
+    if (s.controller && !facs.has(s.controller)) s.controller = '';
+    for (const p of s.planets) {
+      if (p.controller && !facs.has(p.controller)) p.controller = '';
+      for (const [k, v] of Object.entries(p.territory || {})) if (!facs.has(v)) delete p.territory[k];
+    }
+  }
+  d.lanes = d.lanes.filter(([a, b]) => a !== b && sysIds.has(a) && sysIds.has(b));
+  d.pins = d.pins.filter(p => p.scope === 'sector' || sysIds.has(p.scope) || (String(p.scope).startsWith('planet:') && pl.has(p.scope.slice(7))));
+  for (const p of d.pins) if (p.faction && !facs.has(p.faction)) p.faction = '';
+  for (const b of d.battles) {
+    if (b.system && !sysIds.has(b.system)) { b.system = ''; b.planet = ''; }
+    if (b.planet && !pl.has(b.planet)) b.planet = '';
+  }
   return d;
 }
 
 function normalize(d) {
-  d = sanitize(d && typeof d === 'object' ? d : {});
+  d = repair(sanitize(d && typeof d === 'object' ? d : {}));
   d.meta = Object.assign({ name: 'Untitled campaign', subtitle: '' }, d.meta);
   for (const k of ['factions', 'systems', 'lanes', 'pins', 'battles', 'log']) if (!Array.isArray(d[k])) d[k] = [];
   // Older saves have no race on factions; recover it from the id so emblems and the race picker work.
@@ -1600,9 +1623,9 @@ function deleteItem(kind, id) {
     if (s.planets.length && !confirm(`Delete ${s.name} and its ${s.planets.length} planet(s)?`)) return;
     mutate(`Delete system ${s.name}`, d => {
       addLog(d, `System ${s.name} deleted`);
+      const gone = new Set((d.systems.find(x => x.id === id)?.planets || []).map(p => planetScope(p.id))); // before the system goes
       d.systems = d.systems.filter(x => x.id !== id);
       d.lanes = d.lanes.filter(l => l[0] !== id && l[1] !== id);
-      const gone = new Set((d.systems.find(x => x.id === id)?.planets || []).map(p => planetScope(p.id)));
       d.pins = d.pins.filter(p => p.scope !== id && !gone.has(p.scope));
       d.battles.forEach(b => { if (b.system === id) { b.system = ''; b.planet = ''; } });
     });
@@ -1625,7 +1648,14 @@ function deleteItem(kind, id) {
     mutate(`Delete faction ${f.name}`, d => {
       addLog(d, `Faction ${f.name} removed`);
       d.factions = d.factions.filter(x => x.id !== id);
-      d.systems.forEach(s => { if (s.controller === id) s.controller = ''; s.planets.forEach(p => { if (p.controller === id) p.controller = ''; }); });
+      d.gone = { ...(d.gone || {}), [id]: f.name };
+      d.systems.forEach(s => {
+        if (s.controller === id) s.controller = '';
+        s.planets.forEach(p => {
+          if (p.controller === id) p.controller = '';
+          for (const [k, v] of Object.entries(p.territory || {})) if (v === id) delete p.territory[k];
+        });
+      });
       d.pins.forEach(p => { if (p.faction === id) p.faction = ''; });
     });
   }
@@ -1952,7 +1982,7 @@ function randomizeDialog() {
     const made = generateCampaign(facs, SECTOR_BOUNDS, opts);
     goSector(); // leave any system or planet view first: those places are about to disappear
     mutate('Randomize campaign', d => {
-      d.factions = facs; d.systems = made.systems; d.lanes = made.lanes; d.pins = made.pins; d.battles = []; d.log = [];
+      d.factions = facs; d.systems = made.systems; d.lanes = made.lanes; d.pins = made.pins; d.battles = []; d.log = []; d.gone = {};
       d.meta.subtitle = '';
       syncOwnership(d, false); // settle who holds each system now, so the log only records the randomize itself
       addLog(d, `Campaign randomized (${LENGTHS[opts.length].label}, ${SHAPES[opts.shape].label}): ${made.systems.length} systems, ${facs.map(f => f.name).join(', ')}`);
