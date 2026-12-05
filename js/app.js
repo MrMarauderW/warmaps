@@ -1029,18 +1029,18 @@ function planetLevelSVG() {
     for (let i = 0; i < Math.min(8, spots.length); i++) pick.push(spots[Math.floor((i * 7919 + 13) % spots.length)]);
     const worlds = pick.map(([q, r], i) => { const [x, y] = hexCenter(q, r); return { x, y, id: `${p.id}-${i}` }; });
     const gates = D().pins.filter(x => x.scope === planetScope(p.id) && x.icon === 'portal').map(x => ({ x: x.x, y: x.y, id: x.id }));
-    // Front line: enemy-held hexes touching ours (Imperium target locks, Drukhari raids).
+    // Front line: enemy-painted hexes touching ours (Imperium target locks, Drukhari raids).
     const terr = p.territory || {};
     // Our ground for front-line effects: on a planet we hold, every hex the enemy hasn't painted; otherwise our painted hexes.
     const mine = new Set(ours.has(p.controller) ? map.tiles.map(t => `${t.q},${t.r}`).filter(k => !(terr[k] && !ours.has(terr[k]))) : spots.map(([q, r]) => `${q},${r}`));
     // Enemy ground counts the same way: painted enemy hexes, plus unpainted hexes on a planet an enemy holds.
     const allKeys = map.tiles.map(t => `${t.q},${t.r}`);
     const enemyHex = k => (terr[k] ? !ours.has(terr[k]) : !!(p.controller && !ours.has(p.controller)));
-    const front = allKeys.filter(k => enemyHex(k) && !mine.has(k) && neighbours(...k.split(',').map(Number), map.n).some(([a, b]) => mine.has(`${a},${b}`))).map(k => [k])
+    // Only hexes an enemy painted count as targets (reticles, Drukhari raids), never unclaimed or implied ground.
+    const front = allKeys.filter(k => terr[k] && !ours.has(terr[k]) && !mine.has(k) && neighbours(...k.split(',').map(Number), map.n).some(([a, b]) => mine.has(`${a},${b}`))).map(k => [k])
       .map(([k]) => { const [x, y] = hexCenter(...k.split(',').map(Number)); return { x, y }; });
     const frontPick = front.filter((_, i) => i % Math.max(1, Math.floor(front.length / 5)) === 0);
-    // Imperium supply lines, at most 3. They start at a city or hive we hold, or at a landing zone if we never had one,
-    // and run to the front (our hexes touching the enemy). A quiet world links its city to its towns; a landing pushes outward.
+    // Imperium supply lines, at most 3, shaped by Imperial paint (details below).
     // Losing a city is a logistics disaster: its lines show severed, and nothing reroutes to a landing zone.
     const byKey = new Map(map.tiles.map(t => [`${t.q},${t.r}`, t]));
     const at = k => hexCenter(...k.split(',').map(Number));
@@ -1059,41 +1059,64 @@ function planetLevelSVG() {
     const lost = Object.entries(p.fallen || {}).filter(([k, f]) => ours.has(f) && enemyAt(k)).map(([k]) => k);
     // Our ground: painted hexes, or on a planet we hold, every hex the enemy hasn't painted.
     const ownList = ours.has(p.controller) ? map.tiles.map(t => `${t.q},${t.r}`).filter(k => !enemyAt(k)) : painted;
-    const ownSet = new Set(ownList), foes = allKeys.filter(enemyAt);
+    const ownSet = new Set(ownList);
     const heldTowns = towns.filter(k => ownSet.has(k));
-    let depot = heldTowns.find(k => byKey.get(k)?.feature === 'command') || heldTowns.find(k => ['city', 'hive'].includes(byKey.get(k)?.feature)) || null, ends = [];
+    let depot = heldTowns.find(k => byKey.get(k)?.feature === 'command') || heldTowns.find(k => ['city', 'hive'].includes(byKey.get(k)?.feature)) || null;
     // No city: a landing zone in the middle of our ground, unless we lost a city (then nothing works).
     if (!depot && !lost.length && ownList.length && (painted.length || heldTowns.length)) {
       const cx = ownList.reduce((a, k) => a + at(k)[0], 0) / ownList.length, cy = ownList.reduce((a, k) => a + at(k)[1], 0) / ownList.length;
       depot = ownList.slice().sort((a, b) => Math.hypot(at(a)[0] - cx, at(a)[1] - cy) - Math.hypot(at(b)[0] - cx, at(b)[1] - cy))[0];
     }
-    if (depot) {
-      if (foes.length) {
-        // To the front: our hexes touching the enemy, topped up with the edge hexes nearest it.
-        const touching = k => neighbours(...k.split(',').map(Number), map.n);
-        const frontline = ownList.filter(k => touching(k).some(([a, b]) => enemyAt(`${a},${b}`)));
-        const nearFoe = k => Math.min(...foes.map(f => Math.hypot(at(k)[0] - at(f)[0], at(k)[1] - at(f)[1])));
-        ends = spread(frontline.filter(k => k !== depot), depot, 3);
-        if (ends.length < 3) {
-          const edge = ownList.filter(k => k !== depot && !ends.includes(k) && touching(k).some(([a, b]) => !ownSet.has(`${a},${b}`)));
-          ends = ends.concat(spread(edge.sort((a, b) => nearFoe(a) - nearFoe(b)).slice(0, 8), depot, 3 - ends.length));
+    // Lines follow only what the Imperium paints: each painted area (biggest first) gets one line from the nearest
+    // Hive Command, city or hive at least 3 hexes away, so enemy paint never redirects them. If the hub sits inside the
+    // area, the line pushes out to its far edge. Spare lines keep the quiet pattern: main hub to the other towns.
+    const links = [];
+    // A world that is wholly ours needs no lines: we hold the planet and no enemy has painted any of it,
+    // or we painted every hex. Enemy paint (an attack) brings them back.
+    const secure = ours.has(p.controller) ? !Object.values(terr).some(f => !ours.has(f)) : allKeys.every(k => ours.has(terr[k]));
+    if (depot && !secure) {
+      const dist = (a, b) => Math.hypot(at(a)[0] - at(b)[0], at(a)[1] - at(b)[1]);
+      const hubs = heldTowns.filter(k => ['command', 'city', 'hive'].includes(byKey.get(k)?.feature));
+      if (!hubs.includes(depot)) hubs.push(depot);
+      const paintSet = new Set(painted), zones = [];
+      for (const k of paintSet) { // group touching painted hexes into areas
+        if (zones.some(z => z.includes(k))) continue;
+        const z = [k], todo = [k];
+        while (todo.length) for (const [x, y] of neighbours(...todo.pop().split(',').map(Number), map.n)) { const nk = `${x},${y}`; if (paintSet.has(nk) && !z.includes(nk)) { z.push(nk); todo.push(nk); } }
+        zones.push(z);
+      }
+      zones.sort((x, y) => y.length - x.length);
+      for (const z of zones.slice(0, 3)) {
+        const near = h => Math.min(...z.map(k => dist(h, k)));
+        const far = hubs.filter(h => near(h) > 50);
+        if (far.length) {
+          const from = far.sort((x, y) => near(x) - near(y))[0];
+          const cx = z.reduce((t, k) => t + at(k)[0], 0) / z.length, cy = z.reduce((t, k) => t + at(k)[1], 0) / z.length;
+          links.push([from, z.slice().sort((x, y) => Math.hypot(at(x)[0] - cx, at(x)[1] - cy) - Math.hypot(at(y)[0] - cx, at(y)[1] - cy))[0]]);
+        } else {
+          const from = hubs.slice().sort((x, y) => near(x) - near(y))[0];
+          links.push([from, z.slice().sort((x, y) => dist(from, y) - dist(from, x))[0]]);
         }
-      } else if (painted.length && !ours.has(p.controller)) {
-        const edge = ownList.filter(k => k !== depot && neighbours(...k.split(',').map(Number), map.n).some(([a, b]) => !ownSet.has(`${a},${b}`)));
-        ends = spread(edge, depot, 3); // a landing pushing outward
-      } else ends = spread(heldTowns.filter(k => k !== depot), depot, 3); // a quiet world: city to towns
+      }
+      // A landing with one painted area fans out to its edges instead of drawing a single line.
+      if (!ours.has(p.controller) && zones.length === 1 && !heldTowns.length) {
+        links.length = 0;
+        spread(zones[0].filter(k => k !== depot && neighbours(...k.split(',').map(Number), map.n).some(([x, y]) => !paintSet.has(`${x},${y}`))), depot, 3).forEach(k => links.push([depot, k]));
+      }
+      const spare = 3 - links.length;
+      if (spare > 0) spread(heldTowns.filter(k => k !== depot && !links.some(l => l.includes(k))), depot, spare).forEach(k => links.push([depot, k]));
     }
     // Severed lines: from each lost city toward the nearest ground we still hold (or, if none, the rest of the lost network).
     const nearestOwn = k => ownList.slice().sort((a, b) => Math.hypot(at(a)[0] - at(k)[0], at(a)[1] - at(k)[1]) - Math.hypot(at(b)[0] - at(k)[0], at(b)[1] - at(k)[1])).filter(x => Math.hypot(at(x)[0] - at(k)[0], at(x)[1] - at(k)[1]) > 60).slice(0, 6);
     const severed = lost.slice(0, 3).flatMap(k => (ownList.length ? spread(nearestOwn(k), k, 1) : lost.filter(x => x !== k).slice(0, 1)).map(e => [...at(k), ...at(e)])).slice(0, 3);
-    const supply = depot ? ends.filter(k => Math.hypot(at(k)[0] - at(depot)[0], at(k)[1] - at(depot)[1]) > 18).map(k => [...at(depot), ...at(k)]) : [];
-    // Necron extras: gauss arcs from our hex into each front hex, and a glyph ring on any held tomb complex.
-    const arcs = frontPick.map(t => {
-      const k = allKeys.find(kk => { const [x, y] = hexCenter(...kk.split(',').map(Number)); return x === t.x && y === t.y; });
-      const n = k && neighbours(...k.split(',').map(Number), map.n).find(([a, b]) => mine.has(`${a},${b}`));
-      if (!n) return null;
-      const [x1, y1] = hexCenter(...n); return [x1, y1, t.x, t.y];
-    }).filter(Boolean);
+    const supply = links.filter(([a, b]) => Math.hypot(at(a)[0] - at(b)[0], at(a)[1] - at(b)[1]) > 18).map(([a, b]) => [...at(a), ...at(b)]);
+    // Weapon fire and the Necron glyph ring on any held tomb complex or power core.
+    // Weapon fire (Necron gauss, Imperial lasguns) only hits hexes an enemy has painted next to ours, never unclaimed or implied ground.
+    const fireAt = allKeys.filter(k => terr[k] && !ours.has(terr[k]) && neighbours(...k.split(',').map(Number), map.n).some(([a, b]) => mine.has(`${a},${b}`)));
+    const arcs = fireAt.filter((_, i) => i % Math.max(1, Math.floor(fireAt.length / 4)) === 0).slice(0, 4).map(k => {
+      const n = neighbours(...k.split(',').map(Number), map.n).find(([a, b]) => mine.has(`${a},${b}`));
+      const [x1, y1] = hexCenter(...n), [x2, y2] = hexCenter(...k.split(',').map(Number)); return [x1, y1, x2, y2];
+    });
     const seats = [...mine].filter(k => ['powercore', 'tomb'].includes(byKey.get(k)?.feature)).map(k => { const [x, y] = hexCenter(...k.split(',').map(Number)); return { x, y }; });
     o += flair('planet', worlds, gates, null, 0.6, { supply, severed, front: frontPick, arcs, seats });
   }
