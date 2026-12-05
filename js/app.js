@@ -51,7 +51,8 @@ const SECTOR_BOUNDS = { x: 0, y: 0, w: 1600, h: 1000 };
 const site = siteInfo();
 const loc = dataInfo(site);
 const tokenKey = `warmaps.token.${loc.owner}/${loc.repo}`.toLowerCase();
-let token = store.get(tokenKey) || store.get('warmaps.token');
+// The old shared login key is only honoured for this site's own campaigns, never for another group's repo.
+let token = store.get(tokenKey) || (loc.external ? null : store.get('warmaps.token'));
 let me = null;
 
 const S = {
@@ -97,8 +98,24 @@ const archived = () => entry()?.status === 'archived';
 /* ---------- private storytelling journal (this browser only) ---------- */
 let journal = emptyJournal();
 const journalKey = () => `warmaps.story.${loc.owner}/${loc.repo}/${S.slug}`.toLowerCase();
+// Journals can come from a file, so they get the same treatment as campaign data:
+// ids become plain words, counts become numbers, everything else stays text.
+function cleanJournal(j) {
+  const ID_KEYS = new Set(['id', 'faction', 'myFaction']), NUM_KEYS = new Set(['progress', 'captives']);
+  const walk = (v, key) => {
+    if (Array.isArray(v)) return v.filter(x => isObj(x)).map(x => walk(x));
+    if (isObj(v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, key === 'counters' ? cleanNum(x, 0) : walk(x, k)]));
+    if (typeof v === 'boolean') return v;
+    if (ID_KEYS.has(key)) return cleanId(v);
+    if (NUM_KEYS.has(key)) return cleanNum(v, 0);
+    return cleanText(v);
+  };
+  const out = Object.assign(emptyJournal(), isObj(j) ? walk(j) : {});
+  if (!isObj(out.profiles)) out.profiles = {};
+  return out;
+}
 function loadJournal() {
-  try { journal = Object.assign(emptyJournal(), JSON.parse(store.get(journalKey()) || 'null') || {}); } catch { journal = emptyJournal(); }
+  try { journal = cleanJournal(JSON.parse(store.get(journalKey()) || 'null')); } catch { journal = emptyJournal(); }
 }
 function saveJournal() { store.set(journalKey(), JSON.stringify(journal)); }
 const J = () => section(journal, themeId());
@@ -137,8 +154,64 @@ function trackedPlanets() {
   return new Set(J().worlds.map(w => w.planet).filter(Boolean));
 }
 
+/* ---------- data hygiene ----------
+   Campaign files can come from anyone's repository (?repo=) or a backup file, so every value that
+   ends up inside the page's markup is forced into a safe shape here, before anything draws it.
+   Ids become plain words, colours must be hex, kinds must be ones the map knows, numbers must be numbers. */
+const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+const cleanId = v => (v == null || v === '' ? '' : String(v).replace(/[^\w.-]/g, '').slice(0, 64));
+const cleanColor = (v, fallback) => (/^#[0-9a-f]{3,8}$/i.test(String(v ?? '')) ? String(v) : fallback);
+const cleanNum = (v, fallback) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : fallback);
+const cleanText = v => (v == null ? '' : typeof v === 'string' ? v : String(v));
+const oneOf = (v, allowed, fallback) => (allowed.includes(v) ? v : fallback);
+function sanitize(d) {
+  d.meta = isObj(d.meta) ? d.meta : {};
+  d.meta.name = cleanText(d.meta.name) || 'Untitled campaign';
+  d.meta.subtitle = cleanText(d.meta.subtitle);
+  const list = k => (Array.isArray(d[k]) ? d[k].filter(isObj) : []);
+  d.factions = list('factions').map(f => ({ ...f, id: cleanId(f.id) || uid('fac'), name: cleanText(f.name), color: cleanColor(f.color, NEUTRAL), race: raceById(f.race) ? f.race : '' }));
+  d.systems = list('systems').map(s => ({
+    ...s, id: cleanId(s.id) || uid('sys'), name: cleanText(s.name), notes: cleanText(s.notes), controller: cleanId(s.controller),
+    x: cleanNum(s.x, 800), y: cleanNum(s.y, 500), star: cleanColor(s.star, STAR_COLORS[0]),
+    planets: (Array.isArray(s.planets) ? s.planets.filter(isObj) : []).map(p => {
+      const q = {
+        ...p, id: cleanId(p.id) || uid('pl'), name: cleanText(p.name), notes: cleanText(p.notes), controller: cleanId(p.controller),
+        type: oneOf(p.type, Object.keys(PLANET_TYPES), 'dead'), orbit: cleanNum(p.orbit, 1), angle: cleanNum(p.angle, 0), size: cleanNum(p.size, 12),
+      };
+      if (p.mapSize != null && !(p.mapSize in MAP_SIZES)) delete q.mapSize;
+      if (p.mapSeed != null) q.mapSeed = cleanNum(p.mapSeed, 0);
+      if (isObj(p.territory)) {
+        q.territory = {};
+        for (const [k, v] of Object.entries(p.territory)) if (/^-?\d{1,4},-?\d{1,4}$/.test(k) && cleanId(v)) q.territory[k] = cleanId(v);
+      } else delete q.territory;
+      return q;
+    }),
+  }));
+  d.lanes = (Array.isArray(d.lanes) ? d.lanes : []).filter(l => Array.isArray(l) && l.length === 2).map(l => l.map(cleanId)).filter(l => l[0] && l[1]);
+  d.pins = list('pins').map(p => {
+    const q = { ...p, id: cleanId(p.id) || uid('pin'), scope: String(p.scope ?? '').startsWith('planet:') ? planetScope(cleanId(String(p.scope).slice(7))) : cleanId(p.scope) || 'sector', faction: cleanId(p.faction), label: cleanText(p.label), notes: cleanText(p.notes),
+      icon: oneOf(p.icon, Object.keys(ICONS), 'note'), x: cleanNum(p.x, 0), y: cleanNum(p.y, 0) };
+    if ('planet' in p) q.planet = cleanId(p.planet);
+    if (p.hazard != null && !(p.hazard in HAZARDS)) delete q.hazard;
+    if (p.radius != null) q.radius = cleanNum(p.radius, DEFAULT_RADIUS);
+    return q;
+  });
+  d.battles = list('battles').map(b => {
+    const q = { ...b, id: cleanId(b.id) || uid('bt'), title: cleanText(b.title), date: /^\d{4}-\d{2}-\d{2}$/.test(b.date) ? b.date : '',
+      system: cleanId(b.system), planet: cleanId(b.planet), attacker: cleanId(b.attacker), defender: cleanId(b.defender),
+      winner: oneOf(b.winner, ['attacker', 'defender', 'draw', ''], ''), players: cleanText(b.players), notes: cleanText(b.notes),
+      recordedBy: cleanText(b.recordedBy), editedBy: cleanText(b.editedBy) };
+    if (b.points != null) q.points = cleanNum(b.points, 1000);
+    if (b.size != null) q.size = oneOf(b.size, ['skirmish', 'battle', 'decisive'], 'battle');
+    if (isObj(b.change)) q.change = { kind: oneOf(b.change.kind, ['planet', 'system'], 'system'), id: cleanId(b.change.id), name: cleanText(b.change.name), from: cleanId(b.change.from), to: cleanId(b.change.to) }; else delete q.change;
+    return q;
+  });
+  d.log = list('log').map(e => Object.fromEntries(Object.entries(e).map(([k, v]) => [k, cleanText(v)])));
+  return d;
+}
+
 function normalize(d) {
-  d = d && typeof d === 'object' ? d : {};
+  d = sanitize(d && typeof d === 'object' ? d : {});
   d.meta = Object.assign({ name: 'Untitled campaign', subtitle: '' }, d.meta);
   for (const k of ['factions', 'systems', 'lanes', 'pins', 'battles', 'log']) if (!Array.isArray(d[k])) d[k] = [];
   // Older saves have no race on factions; recover it from the id so emblems and the race picker work.
@@ -310,7 +383,10 @@ async function loadIndex() {
   try {
     index = (token && !S.head) ? null : await readJson('campaigns.json', S.head);
   } catch (e) { console.warn('Index load failed', e); }
-  if (Array.isArray(index)) { S.index = index; return; }
+  if (Array.isArray(index)) {
+    S.index = index.filter(isObj).map(c => ({ ...c, slug: cleanId(c.slug), name: cleanText(c.name), status: c.status === 'archived' ? 'archived' : 'active', created: cleanText(c.created) })).filter(c => c.slug);
+    return;
+  }
 
   // Nothing saved on the data branch yet.
   S.needsBranch = !token || !S.head;
@@ -2164,7 +2240,7 @@ panel.addEventListener('click', e => {
         const data = JSON.parse(await inp.files[0].text());
         if (!data.warmapsJournal) throw new Error('not a journal');
         if (Object.keys(journal.profiles).length && !confirm('Replace the journal on this device with the one from the file?')) return;
-        journal = Object.assign(emptyJournal(), data.journal); saveJournal(); renderPanel(); renderMap();
+        journal = cleanJournal(data.journal); saveJournal(); renderPanel(); renderMap();
         toast('Journal loaded.');
       } catch { toast('That file is not a Warmaps journal.'); }
     };

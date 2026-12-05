@@ -72,6 +72,8 @@ Log in, create your first campaign and share that link with your players. Your c
 
 Setting this up for yourself, including locking the site and the optional "Log in with GitHub" button, is covered in [SETUP.md](SETUP.md).
 
+For how the site is put together (files, where data lives, saving, merging and safety), see [HOW-IT-WORKS.md](HOW-IT-WORKS.md).
+
 ## License
 
 [MIT](LICENSE). This covers this project's own work only. Warhammer and all related names are trademarks of Games Workshop.

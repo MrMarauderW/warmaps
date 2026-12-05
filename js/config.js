@@ -30,7 +30,8 @@ export function dataInfo(site) {
   const ext = q.get('repo');
   if (ext && /^[\w.-]+\/[\w.-]+$/.test(ext)) {
     const [owner, repo] = ext.split('/');
-    return { owner, repo, branch: q.get('branch') || 'main', external: true };
+    const branch = q.get('branch');
+    return { owner, repo, branch: branch && /^[\w.-]{1,100}$/.test(branch) ? branch : 'main', external: true };
   }
   return { owner: site.owner, repo: site.repo, branch: site.dataBranch, external: false };
 }
