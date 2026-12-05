@@ -51,7 +51,114 @@ export const FEATURES = {
   station: { name: 'Station' },
   storm:   { name: 'Storm' },
   outpost: { name: 'Outpost' },
+  // capital worlds
+  command:     { name: 'Hive Command spire' },
+  manufactorum:{ name: 'Manufactorum' },
+  landing:     { name: 'Landing fields' },
+  gate:        { name: 'Ash gate' },
+  powercore:   { name: 'Main power core' },
+  pylon:       { name: 'Gauss pylon' },
+  citadel:     { name: 'Tomb citadel' },
+  kabalspire:  { name: 'Kabal spire' },
+  arena:       { name: 'Blood arena' },
+  fleshmarket: { name: 'Flesh market' },
+  coven:       { name: 'Torture coven' },
+  docks:       { name: 'Dock-spurs' },
+  webway:      { name: 'Webway gate' },
 };
+
+/* ---------- capital worlds ----------
+   A capital is laid out in rings around its seat of power: the centre, an inner ring of the army's key sites,
+   and outskirts that match its home ground. Secondary objectives sit on the rings and help whoever defends them.
+   The advantages are fan-made house rules, written loosely so they fit any edition: agree on them at the table. */
+export const SEATS = {
+  imperium: {
+    name: 'Imperial hive capital', centre: 'command',
+    ground: [[0.2, ['sprawl']], [0.5, ['sprawl', 'sprawl', 'ash']], [0.7, ['sludge', 'ash', 'sprawl']], [9, ['ash', 'waste', 'dust']]],
+    inner: [['hive', 4, 2], ['manufactorum', 2, 1]], middle: [['landing', 2, 1]], outer: [['gate', 2, 1], ['ruins', 2, 1]],
+  },
+  necrons: {
+    name: 'Necron tomb capital', centre: 'powercore',
+    ground: [[0.18, ['basalt']], [0.45, ['basalt', 'dust']], [0.7, ['dust', 'rock']], [9, ['dunes', 'dust', 'rock']]],
+    inner: [['tomb', 3, 2]], middle: [['pylon', 4, 2]], outer: [['citadel', 2, 1], ['ruins', 1, 0]],
+  },
+  drukhari: {
+    name: 'Drukhari kabal stronghold', centre: 'kabalspire',
+    ground: [[0.18, ['basalt']], [0.5, ['sprawl', 'basalt']], [0.75, ['ash', 'rock', 'basalt']], [9, ['ash', 'rock', 'waste']]],
+    inner: [['arena', 1, 1], ['fleshmarket', 1, 1], ['coven', 1, 1]], middle: [['docks', 2, 1]], outer: [['webway', 2, 1], ['ruins', 1, 0]],
+  },
+};
+export const OBJECTIVES = {
+  // Imperium
+  laser:     { seat: 'imperium', name: 'Defence laser silo', effect: 'Once per battle, at the start of a turn, pick one enemy vehicle or monster: it suffers D3 mortal wounds.' },
+  voidshield:{ seat: 'imperium', name: 'Void shield generator', effect: 'Defending units wholly within their deployment zone count as in cover against ranged attacks.' },
+  relay:     { seat: 'imperium', name: 'Astropathic relay', effect: 'One defending unit may start in reserve and arrive at the end of any of their movement phases, more than 9" from all enemies.' },
+  shrine:    { seat: 'imperium', name: 'Shrine of the Emperor', effect: 'The defender may re-roll failed morale (battle-shock) tests.' },
+  refinery:  { seat: 'imperium', name: 'Promethium refinery', effect: 'Once per battle, set it ablaze: each enemy unit within 6" of this objective suffers D3 mortal wounds.' },
+  forge:     { seat: 'imperium', name: 'Manufactorum line', effect: "At the end of each of the defender's turns, one of their vehicles regains 1 lost wound." },
+  // Necrons
+  gauss:     { seat: 'necrons', name: 'Gauss pylon', effect: 'Once per battle round, pick one enemy unit visible from this objective and roll a die: on a 4+ it suffers D3 mortal wounds.' },
+  resnode:   { seat: 'necrons', name: 'Resurrection node', effect: 'Defending units within 12" of this objective add 1 to rolls to bring back destroyed models.' },
+  corridor:  { seat: 'necrons', name: 'Dimensional corridor', effect: 'Once per battle, remove one defending infantry unit and set it up again wholly within 6" of this objective.' },
+  crypt:     { seat: 'necrons', name: 'Stasis crypt', effect: 'At the start of the third battle round, one defending unit held back (agreed before the game) wakes and is set up wholly within 6" of this objective.' },
+  foundry:   { seat: 'necrons', name: 'Canoptek foundry', effect: "At the end of each of the defender's turns, one model within 12\" regains D3 lost wounds." },
+  sentry:    { seat: 'necrons', name: 'Sentry pylon grid', effect: 'Enemy units arriving from reserves cannot be set up within 12" of this objective.' },
+  // Drukhari
+  portal:    { seat: 'drukhari', name: 'Webway portal', effect: 'Defending units in reserve may arrive wholly within 6" of this objective, more than 9" from all enemies.' },
+  pens:      { seat: 'drukhari', name: 'Slave pens', effect: 'The defender starts the battle with one extra command point.' },
+  bloodpit:  { seat: 'drukhari', name: 'Arena of blades', effect: 'Once per battle round, one defending unit within 6" of this objective adds 1 to its melee hit rolls.' },
+  vats:      { seat: 'drukhari', name: 'Regeneration vats', effect: 'Defending units wholly within 6" of this objective ignore each lost wound on a roll of 6.' },
+  spurs:     { seat: 'drukhari', name: 'Raider moorings', effect: 'Once per battle round, one defending vehicle adds 2" to its move.' },
+  veil:      { seat: 'drukhari', name: 'Shadow veil', effect: 'Defending units within 6" of this objective count as in cover against ranged attacks.' },
+};
+
+// Cube distance between two odd-r hexes.
+function hexDist(q1, r1, q2, r2) {
+  const x1 = q1 - (r1 - (r1 & 1)) / 2, x2 = q2 - (r2 - (r2 & 1)) / 2;
+  return Math.max(Math.abs(x1 - x2), Math.abs(r1 - r2), Math.abs(x1 + r1 - x2 - r2));
+}
+function applySeat(tiles, n, planet, r, noise) {
+  const S = SEATS[planet.seat];
+  const c = Math.floor((n - 1) / 2), half = n / 2;
+  const d = t => hexDist(t.q, t.r, c, c) / half;
+  for (const t of tiles) {
+    t.feature = null;
+    // The planet's own noise picks within each ring, so ground forms districts and wastes instead of speckles.
+    const ring = S.ground.find(([edge]) => d(t) <= edge)[1];
+    const v = noise(...hexCenter(t.q, t.r));
+    t.terrain = ring[Math.min(ring.length - 1, Math.floor(Math.max(0, Math.min(0.999, (v - 0.5) * 1.8 + 0.5)) * ring.length))];
+  }
+  const centre = tiles[c * n + c];
+  centre.feature = S.centre;
+  const big = n >= 16;
+  const spaced = (t, gap) => tiles.every(o => !o.feature || hexDist(o.q, o.r, t.q, t.r) >= gap);
+  const put = (kind, lo, hi) => {
+    const gap = n <= 8 ? 1 : 2;
+    const cands = tiles.filter(t => !t.feature && d(t) >= lo && d(t) <= hi && spaced(t, gap));
+    if (!cands.length) return null;
+    const t = cands[Math.floor(r() * cands.length)];
+    t.feature = kind;
+    return t;
+  };
+  const howMany = (many, few) => (n >= 24 ? Math.round(many * 1.5) : big ? many : few);
+  for (const [kind, many, few] of S.inner) for (let i = 0; i < howMany(many, few); i++) put(kind, 0.2, 0.48);
+  for (const [kind, many, few] of S.middle) for (let i = 0; i < howMany(many, few); i++) put(kind, 0.42, 0.7);
+  for (const [kind, many, few] of S.outer) for (let i = 0; i < howMany(many, few); i++) put(kind, 0.7, 0.98);
+  // Secondary objectives: drawn at random from this army's pool, placed on the rings (never the centre).
+  const pool = Object.keys(OBJECTIVES).filter(k => OBJECTIVES[k].seat === planet.seat);
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  const count = n <= 8 ? 2 : n <= 16 ? 3 : 4;
+  const objectives = [];
+  for (const id of pool.slice(0, count)) {
+    const spots = tiles.filter(t => t !== centre && !t.obj && d(t) >= 0.25 && d(t) <= 0.95 && tiles.every(o => !o.obj || hexDist(o.q, o.r, t.q, t.r) >= (n <= 8 ? 2 : 3)));
+    const pref = spots.filter(t => t.feature);
+    const t = (pref.length ? pref : spots)[Math.floor(r() * (pref.length ? pref.length : spots.length))];
+    if (!t) continue;
+    t.obj = id; t.objN = objectives.length + 1;
+    objectives.push({ id, n: t.objN, q: t.q, r: t.r, ...OBJECTIVES[id] });
+  }
+  return objectives;
+}
 
 // Average number of each feature on a small (16x16) map. Bigger maps get more.
 const FEATURE_MEANS = {
@@ -292,6 +399,10 @@ export function generatePlanet(planet) {
     const seat = type === 'tomb' ? 'tomb' : type === 'hive' ? 'hive' : 'city';
     if (FEATURES[seat] && !tiles.some(x => x.feature === seat)) place(seat, rules[seat] || land);
   }
+  if (SEATS[planet.seat]) {
+    const objectives = applySeat(tiles, n, planet, rngFrom(`${planet.id}|seat|${planet.seat}|${n}`), (x, y) => moistN(x, y) * 0.6 + varN(x, y) * 0.4);
+    return { n, tiles, rivers: [], interest, seat: planet.seat, objectives };
+  }
   return { n, tiles, rivers, interest };
 }
 
@@ -371,6 +482,19 @@ export function mapDefs(factions = [], chart = {}) {
     <symbol id="f-volcano" viewBox="0 0 20 20"><path d="M1.5 18L7.5 6h5l6 12z" fill="#4a3a33" stroke="${INK}" stroke-width="1.2"/><path d="M7.5 6l2.5 4 2.5-4" fill="#e0521f" stroke="${INK}" stroke-width=".8"/><path d="M9 4.5l1-3 1 3" fill="none" stroke="#e0521f" stroke-width="1.2"/></symbol>
     <symbol id="f-crater" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5" fill="#6d6559" stroke="${INK}" stroke-width="1.2"/><path d="M5 12a6 6 0 0 0 9 2" fill="none" stroke="${PARCH}" stroke-opacity=".7" stroke-width="1"/><circle cx="10.5" cy="10.5" r="3.5" fill="#4a443c"/></symbol>
     <symbol id="f-oasis" viewBox="0 0 20 20"><ellipse cx="10" cy="14" rx="6" ry="3.5" fill="#3c5c63" stroke="${INK}" stroke-width="1"/><path d="M10 14V5M10 6c-3-1.5-5-.5-6 1.5M10 6c3-1.5 5-.5 6 1.5M10 5c-1-2-3-2.5-4-2" fill="none" stroke="${INK}" stroke-width="1.4" stroke-linecap="round"/></symbol>
+    <symbol id="f-command" viewBox="0 0 20 20"><path d="M8 19V6l2-5 2 5v13zM5 19V9l3-2M15 19V9l-3-2M3 19.5h14" fill="#cfc6b0" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round"/><path d="M9.2 8h1.6M9.2 11h1.6M9.2 14h1.6" stroke="#e6c27a" stroke-width="1"/><circle cx="10" cy="3.4" r="1" fill="#e6c27a"/></symbol>
+    <symbol id="f-manufactorum" viewBox="0 0 20 20"><path d="M2 18V10l4 2V10l4 2V10l4 2V5h3v13z" fill="#8f877a" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round"/><path d="M15.5 5V2" stroke="${INK}" stroke-width="1.2"/><circle cx="16.5" cy="1.6" r="1.1" fill="#6b6259"/></symbol>
+    <symbol id="f-landing" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5" fill="#6b655c" stroke="${INK}" stroke-width="1.2"/><circle cx="10" cy="10" r="5" fill="none" stroke="#e6c27a" stroke-width=".9" stroke-dasharray="2 1.5"/><path d="M7 6.5v7M13 6.5v7M7 10h6" stroke="${PARCH}" stroke-width="1.4"/></symbol>
+    <symbol id="f-gate" viewBox="0 0 20 20"><path d="M2.5 18V8a7.5 6 0 0 1 15 0v10h-4V9a3.5 3 0 0 0-7 0v9z" fill="#7a7062" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round"/></symbol>
+    <symbol id="f-powercore" viewBox="0 0 20 20"><path d="M10 1.5l7.5 4.3v8.4L10 18.5l-7.5-4.3V5.8z" fill="#1f2b24" stroke="${INK}" stroke-width="1.2"/><path d="M10 4.5l4.8 2.8v5.4L10 15.5l-4.8-2.8V7.3z" fill="none" stroke="#7fe0a8" stroke-width=".9"/><circle cx="10" cy="10" r="2.4" fill="#7fe0a8"/></symbol>
+    <symbol id="f-pylon" viewBox="0 0 20 20"><path d="M8 19L9 3h2l1 16z" fill="#2c3a31" stroke="${INK}" stroke-width="1.1"/><path d="M6 19l3-8M14 19l-3-8" stroke="${INK}" stroke-width="1.1"/><path d="M10 4v13" stroke="#7fe0a8" stroke-width=".8"/><circle cx="10" cy="2.6" r="1.3" fill="#7fe0a8"/></symbol>
+    <symbol id="f-citadel" viewBox="0 0 20 20"><path d="M2 18h16l-2-4H4zM5 14l1.5-4h7L15 14M7 10l1-4h4l1 4" fill="#33413a" stroke="${INK}" stroke-width="1.1" stroke-linejoin="round"/><path d="M8.5 8h3" stroke="#7fe0a8" stroke-width=".9"/></symbol>
+    <symbol id="f-kabalspire" viewBox="0 0 20 20"><path d="M10 1L12.5 18h-5z" fill="#2a2238" stroke="${INK}" stroke-width="1.1" stroke-linejoin="round"/><path d="M9.3 6L5 4.5M10.7 8L15.5 6M9 11l-4.5-.5M11 13l4.5-1" stroke="#b98ce8" stroke-width="1.1" stroke-linecap="round"/><path d="M3 18.5h14" stroke="${INK}" stroke-width="1.2"/></symbol>
+    <symbol id="f-arena" viewBox="0 0 20 20"><ellipse cx="10" cy="11" rx="8" ry="6" fill="#3a2c3e" stroke="${INK}" stroke-width="1.2"/><ellipse cx="10" cy="11" rx="4.5" ry="3" fill="#6a2a35" stroke="${INK}" stroke-width=".8"/><path d="M3 8l-1-3M17 8l1-3M10 5V2" stroke="${INK}" stroke-width="1.1"/></symbol>
+    <symbol id="f-fleshmarket" viewBox="0 0 20 20"><path d="M2 4h16" stroke="${INK}" stroke-width="1.6"/><path d="M5 4v5a2 2 0 1 1-2 2M10 4v8a2 2 0 1 1-2 2M15 4v5a2 2 0 1 1-2 2" fill="none" stroke="#b98ce8" stroke-width="1.3" stroke-linecap="round"/></symbol>
+    <symbol id="f-coven" viewBox="0 0 20 20"><path d="M3 18a7 7 0 0 1 14 0z" fill="#2f2533" stroke="${INK}" stroke-width="1.2"/><path d="M10 11V4M6 12.5L3.5 7M14 12.5L16.5 7" stroke="${INK}" stroke-width="1.2" stroke-linecap="round"/><circle cx="10" cy="15" r="1.4" fill="#b98ce8"/></symbol>
+    <symbol id="f-docks" viewBox="0 0 20 20"><path d="M10 19V3" stroke="${INK}" stroke-width="2"/><path d="M10 6c3 0 5-1 7-3M10 10c-3 0-5-1-7-3M10 14c3 0 5-1 7-3" fill="none" stroke="#b98ce8" stroke-width="1.3" stroke-linecap="round"/></symbol>
+    <symbol id="f-webway" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5" fill="#1c1626" stroke="${INK}" stroke-width="1.2"/><circle cx="10" cy="10" r="4.5" fill="none" stroke="#b98ce8" stroke-width="1.2"/><circle cx="10" cy="10" r="1.6" fill="#e4d2ff"/></symbol>
     <symbol id="f-station" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5" fill="none" stroke="${INK}" stroke-width="1.4"/><path d="M10 2.5l3 7.5-3 7.5-3-7.5z" fill="${PARCH}" stroke="${INK}" stroke-width="1.1"/></symbol>
     <symbol id="f-storm" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="#5a3420" fill-opacity=".85" stroke="${INK}" stroke-width="1"/><path d="M10 10m-5 0a5 5 0 1 0 5-5M10 10m-2.4 0a2.4 2.4 0 1 1 2.4 2.4" fill="none" stroke="${PARCH}" stroke-width="1.3"/></symbol>
     <symbol id="f-outpost" viewBox="0 0 20 20"><path d="M5.5 18V3" stroke="${INK}" stroke-width="1.6"/><path d="M5.5 3.5h10l-3 3.2 3 3.3h-10z" fill="#9e2b25" stroke="${INK}" stroke-width="1.1"/><path d="M3 18h6" stroke="${INK}" stroke-width="1.6"/></symbol>`;
@@ -440,6 +564,14 @@ export function planetSVG(map, opts = {}) {
     const [cx, cy] = hexCenter(t.q, t.r);
     return `<use href="#f-${t.feature}" x="${(cx - fs / 2).toFixed(1)}" y="${(cy - fs / 2).toFixed(1)}" width="${fs.toFixed(1)}" height="${fs.toFixed(1)}"><title>${FEATURES[t.feature].name}</title></use>`;
   }).join('') + '</g>';
+  // secondary objectives on capital worlds: numbered badges
+  if (map.objectives?.length) {
+    const br = 6 * Math.min(1.8, Math.max(1, n / 24));
+    o += '<g class="objectives">' + map.objectives.map(ob => {
+      const [cx, cy] = hexCenter(ob.q, ob.r), x = cx + fs * 0.42, y = cy - fs * 0.42;
+      return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><title>${ob.n}. ${ob.name}: ${ob.effect}</title><path d="M0 ${-br}L${br} 0L0 ${br}L${-br} 0Z" fill="#1a1206" stroke="#e6c27a" stroke-width="1.2"/><text text-anchor="middle" dy="${(br * 0.38).toFixed(1)}" font-size="${(br * 1.15).toFixed(1)}" font-weight="700" fill="#e6c27a">${ob.n}</text></g>`;
+    }).join('') + '</g>';
+  }
   // aged paper + vignette
   o += `<rect x="0" y="0" width="${b.w.toFixed(1)}" height="${b.h.toFixed(1)}" filter="url(#paper)" style="mix-blend-mode:multiply" opacity=".45" pointer-events="none"/>`;
   o += `<rect x="0" y="0" width="${b.w.toFixed(1)}" height="${b.h.toFixed(1)}" fill="url(#vignette)" pointer-events="none"/>`;

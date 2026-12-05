@@ -162,6 +162,7 @@ export function generateCampaign(factions, bounds = { w: 1600, h: 1000 }, { leng
       const race = factions.find(x => x.id === f)?.race;
       if (HOME_TYPE[race]) cap.type = HOME_TYPE[race];
       cap.controller = f; cap.capital = true; cap.size = Math.max(cap.size, 18); cap.mapSize = CAPITALS[capitals]?.size || mapSize();
+      if (['imperium', 'necrons', 'drukhari'].includes(race)) cap.seat = race; // gives the capital its unique layout
       cap.notes = 'Capital world.';
     }
   }

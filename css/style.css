@@ -446,3 +446,8 @@ body[data-view=story] #side { position: static; width: auto; max-width: 720px; m
 /* Dropdown lists: readable text in every army profile (Windows draws them with these colours) */
 option { background: var(--panel); color: var(--text); }
 option:checked { background: var(--panel-2); color: var(--text); }
+
+/* capital world objectives */
+ol.objectives { list-style: none; padding: 0; margin: 6px 0 12px; }
+ol.objectives li { border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; margin-bottom: 6px; }
+ol.objectives li p { margin: 4px 0 0; }

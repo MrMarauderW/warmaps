@@ -57,6 +57,8 @@ While editing, changes stay in the browser. Undo, redo and Cancel changes all wo
 
 Planet maps are never saved. Each one is generated from the planet's id, type and orbit, so the same planet always produces the same map on every computer. Only the painted territory is stored, as a list of hex coordinates and the faction holding each.
 
+A planet with a `seat` (`imperium`, `necrons` or `drukhari`) is a capital. `applySeat` in `js/planetgen.js` replaces its normal layout with rings around the seat of power and places 2 to 4 secondary objectives drawn from `OBJECTIVES`. The seat is saved; the layout and objectives are regenerated from the planet's id like any other map, so changing the seat or the map size rerolls them.
+
 ## Army profiles and the Story window
 
 The Army picker only changes what you see. Your choice is kept in your browser.

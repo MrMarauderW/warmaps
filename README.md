@@ -12,6 +12,12 @@ Anyone with the link can view. The campaign is run by a GM (game master), who re
 - **System maps:** tap a system, then tap it again (or press **Open system map**) to see its planets on their orbits, each ringed in its owner's colour.
 - **Planet maps:** select a planet and press **Open planet map** (or double-click it) to see its surface as an inked hex chart: terrain, rivers, cities, ruins and more, shaped by the planet's type and how close it orbits its star. Every planet's terrain is unique and fixed. Each planet's map size (small 16×16, medium 32×32 or large 64×64) is rolled once and never changes. Editors use the **Territory** tool to paint which faction holds which ground.
 - **Pins:** fleets, fortresses, objectives, relics, portals and notes, coloured by faction.
+- **Capital worlds:** a capital gets a unique map built around its army's seat of power.
+  - **Imperial hive capital:** the Hive Command spire in the centre, ringed by hive spires and manufactorums, then landing fields and ash wastes with ash gates.
+  - **Necron tomb capital:** the main power core, ringed by stasis crypts and gauss pylons, with tomb citadels guarding the dust plains.
+  - **Drukhari kabal stronghold:** a kabal spire over an arena, a flesh market, a torture coven and dock-spurs, with webway gates in the shadowed wastes.
+
+  Each capital also has 2 to 4 numbered secondary objectives, picked at random from its army's pool (for example a defence laser silo, a resurrection node or a webway portal). Each gives whoever defends the world a small advantage while they hold it; these are fan-made house rules to agree on before the game. Randomize sets capitals up automatically; in edit mode, choose *Capital world* on any planet.
 - **Hazards:** warp storms, ion storms, asteroid fields and gravity rifts, drawn as animated areas. Place one with the Pin tool, pick the hazard icon and its type, then set its size in the panel.
 - **Info tab:** the latest battles (tagged *New* if they were recorded since your last visit) and what changed hands, territory, each faction's record, and **Recent changes**: who changed what, including owner changes made by hand, edited and deleted battles.
 - **Battles tab:** every battle with attacker, defender, result, points played, players and what changed hands. Battles are labelled by size from their points: Skirmish (500), Battle (1000), Decisive (1500) and Invasion (2000 or more).

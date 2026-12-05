@@ -6,7 +6,7 @@ import { flairSVG, PROFILE_RACE } from './flair.js';
 import { STORY, emptyJournal, section } from './story.js';
 import { RACES, raceById, emblem } from './races.js';
 import { merge3 } from './merge.js';
-import { MAP_SIZES, TERRAIN, FEATURES, generatePlanet, planetSVG, mapDefs, mapBounds, hexAt, hexCenter, summary, brushHexes, neighbours } from './planetgen.js';
+import { MAP_SIZES, TERRAIN, FEATURES, SEATS, generatePlanet, planetSVG, mapDefs, mapBounds, hexAt, hexCenter, summary, brushHexes, neighbours } from './planetgen.js';
 import { HAZARDS, DEFAULT_RADIUS, hazardType, hazardDefs, hazardSVG } from './hazards.js';
 import { generateCampaign, LENGTHS, SHAPES, PLANET_MAPS, CAPITALS } from './randomize.js';
 
@@ -91,7 +91,7 @@ function rolledSize(p) {
 const defaultMapSize = rolledSize;
 const mapCache = new Map();
 function planetMap(p) {
-  const key = [p.id, p.type, p.orbit, p.mapSize || defaultMapSize(p), p.mapSeed || 0, p.capital ? 'cap' : ''].join('|');
+  const key = [p.id, p.type, p.orbit, p.mapSize || defaultMapSize(p), p.mapSeed || 0, p.capital ? 'cap' : '', p.seat || ''].join('|');
   if (!mapCache.has(key)) { if (mapCache.size > 30) mapCache.clear(); mapCache.set(key, generatePlanet({ ...p, mapSize: p.mapSize || defaultMapSize(p) })); }
   return mapCache.get(key);
 }
@@ -195,6 +195,7 @@ function sanitize(d) {
       if (p.mapSize != null && !(p.mapSize in MAP_SIZES)) delete q.mapSize;
       if (p.mapSeed != null) q.mapSeed = cleanNum(p.mapSeed, 0);
       if ('capital' in p) { if (p.capital === true) q.capital = true; else delete q.capital; }
+      if ('seat' in p) { if (['imperium', 'necrons', 'drukhari'].includes(p.seat) && q.type !== 'gas') { q.seat = p.seat; q.capital = true; } else delete q.seat; }
       if (isObj(p.territory)) {
         q.territory = {};
         for (const [k, v] of Object.entries(p.territory)) if (/^-?\d{1,4},-?\d{1,4}$/.test(k) && cleanId(v)) q.territory[k] = cleanId(v);
@@ -1043,7 +1044,7 @@ function planetLevelSVG() {
     // Losing a city is a logistics disaster: its lines show severed, and nothing reroutes to a landing zone.
     const byKey = new Map(map.tiles.map(t => [`${t.q},${t.r}`, t]));
     const at = k => hexCenter(...k.split(',').map(Number));
-    const towns = map.tiles.filter(t => ['city', 'hive', 'settlement', 'outpost'].includes(t.feature)).map(t => `${t.q},${t.r}`);
+    const towns = map.tiles.filter(t => ['command', 'city', 'hive', 'manufactorum', 'landing', 'outpost'].includes(t.feature)).map(t => `${t.q},${t.r}`);
     const painted = Object.keys(terr).filter(k => ours.has(terr[k]));
     const spread = (keys, from, n) => { // farthest-first pick so the lines fan out
       const out = [];
@@ -1060,7 +1061,7 @@ function planetLevelSVG() {
     const ownList = ours.has(p.controller) ? map.tiles.map(t => `${t.q},${t.r}`).filter(k => !enemyAt(k)) : painted;
     const ownSet = new Set(ownList), foes = allKeys.filter(enemyAt);
     const heldTowns = towns.filter(k => ownSet.has(k));
-    let depot = heldTowns.find(k => ['city', 'hive'].includes(byKey.get(k)?.feature)) || null, ends = [];
+    let depot = heldTowns.find(k => byKey.get(k)?.feature === 'command') || heldTowns.find(k => ['city', 'hive'].includes(byKey.get(k)?.feature)) || null, ends = [];
     // No city: a landing zone in the middle of our ground, unless we lost a city (then nothing works).
     if (!depot && !lost.length && ownList.length && (painted.length || heldTowns.length)) {
       const cx = ownList.reduce((a, k) => a + at(k)[0], 0) / ownList.length, cy = ownList.reduce((a, k) => a + at(k)[1], 0) / ownList.length;
@@ -1093,7 +1094,7 @@ function planetLevelSVG() {
       if (!n) return null;
       const [x1, y1] = hexCenter(...n); return [x1, y1, t.x, t.y];
     }).filter(Boolean);
-    const seats = [...mine].filter(k => byKey.get(k)?.feature === 'tomb').map(k => { const [x, y] = hexCenter(...k.split(',').map(Number)); return { x, y }; });
+    const seats = [...mine].filter(k => ['powercore', 'tomb'].includes(byKey.get(k)?.feature)).map(k => { const [x, y] = hexCenter(...k.split(',').map(Number)); return { x, y }; });
     o += flair('planet', worlds, gates, null, 0.6, { supply, severed, front: frontPick, arcs, seats });
   }
   o += chartFrame({ x: -14, y: -14, w: pb.w + 28, h: pb.h + 28 }, esc(p.name).toUpperCase());
@@ -1314,6 +1315,7 @@ function panelPlanet(s, p) {
   if (S.edit) {
     h += `<h2>Planet</h2>${field('Name', inp(t, 'name', p.name))}${claimable(p) ? field('Controlled by', sel(t, 'controller', factionOptions(p.controller))) : '<p class="muted small"><span class="tag">Unclaimable</span> No ground to hold: gas giants and ocean worlds can\'t be owned.</p>'}`
       + field('Type', sel(t, 'type', Object.keys(PLANET_TYPES).map(k => `<option ${k === p.type ? 'selected' : ''}>${k}</option>`).join('')))
+      + (p.type === 'gas' ? '' : field('Capital world', sel(t, 'seat', `<option value="">Not a capital</option>${Object.entries(SEATS).map(([k, v]) => `<option value="${k}" ${p.seat === k ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}`)))
       + `<div class="grid2">${field('Orbit', inp(t, 'orbit', p.orbit || 1, 'type="number" min="1" max="12" data-type="number"'))}${field('Size', inp(t, 'size', p.size || 14, 'type="range" min="6" max="34" data-type="number"'))}</div>`
       + field('Notes / lore', area(t, 'notes', p.notes));
   } else {
@@ -1364,6 +1366,13 @@ function panelPlanetMap(p) {
       + '<ul class="legend">' + terr.held.map(x => `<li>${chip(x.fid)}<span class="muted">${x.pct}%</span></li>`).join('') + '</ul>';
   }
   if (!S.edit) h += notes(p.notes);
+  if (map.objectives?.length) {
+    h += `<h3>${esc(SEATS[map.seat].name)}: secondary objectives</h3><p class="muted small">Whoever defends this world gains these while they hold the objective. Fan-made house rules: agree on them before the game.</p><ol class="objectives">`
+      + map.objectives.map(o => {
+        const holder = (p.territory || {})[`${o.q},${o.r}`] || p.controller;
+        return `<li><div class="row"><strong>${o.n}. ${esc(o.name)}</strong>${faction(holder) ? chip(holder) : '<span class="muted small">unheld</span>'}</div><p class="small">${esc(o.effect)}</p></li>`;
+      }).join('') + '</ol>';
+  }
   h += '<h3>Terrain</h3><ul class="legend">' + sm.terrain.slice(0, 7).map(x => `<li><span class="sw-mini" style="background:${x.color}"></span>${esc(x.name)}<span class="muted">${x.pct}%</span></li>`).join('') + '</ul>';
   const feats = [...sm.features, ...(sm.rivers ? [{ name: 'Rivers', count: sm.rivers }] : [])];
   h += `<h3>Points of interest</h3>${feats.length ? `<ul class="legend">${feats.map(f => `<li>${f.key ? `<svg width="16" height="16"><use href="#f-${f.key}"/></svg>` : '<span class="sw-mini" style="background:#4a8fd6"></span>'}${esc(f.name)}<span class="muted">${f.count}</span></li>`).join('')}</ul>` : '<p class="muted small">Nothing notable on this world.</p>'}`;
@@ -2213,7 +2222,7 @@ function paintAt(pt) {
   for (const [q, r] of cells) {
     const key = `${q},${r}`;
     // A city or hive changing hands is remembered (who lost it), so its old supply lines show as severed.
-    if (S.paintFaction && ['city', 'hive'].includes(tiles[r * n + q]?.feature)) {
+    if (S.paintFaction && ['command', 'city', 'hive'].includes(tiles[r * n + q]?.feature)) {
       const before = p.territory[key] || (key in p.territory ? '' : p.controller || '');
       p.fallen ||= {};
       if (p.fallen[key] === S.paintFaction) delete p.fallen[key];
@@ -2418,7 +2427,9 @@ onPanels('change', e => {
       if (!o.label || defaults.includes(o.label)) o.label = HAZARDS[val].label;
     }
     o[key] = val;
-  }, { panel: structural || key === 'hazard' || key === 'icon' || key === 'mapSize' || key === 'type' });
+    // A capital's army decides its unique layout; "Not a capital" clears both.
+    if (key === 'seat') { if (val) o.capital = true; else { delete o.capital; delete o.seat; } }
+  }, { panel: structural || key === 'hazard' || key === 'icon' || key === 'mapSize' || key === 'type' || key === 'seat' });
   if (key === 'mapSize') { S.sel = null; fit(); }
   if (key === 'type' && S.level === 'planet' && !hasGround(curPlanet())) goSystem(S.systemId);
 });
