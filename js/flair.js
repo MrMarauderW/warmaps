@@ -164,29 +164,75 @@ function reticle(x, y, R, r, color) {
   </g>`;
 }
 
+// Canoptek scarabs: a few dark specks crawling in a loose loop over Necron ground.
+function scarabs(x, y, r, color) {
+  const pts = Array.from({ length: 5 }, (_, i) => { const a = i / 5 * Math.PI * 2 + r(), d = 6 + r() * 6; return [x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8]; });
+  const path = `M${pts.map(p => p.map(f1).join(' ')).join('L')}Z`, dur = 5 + r() * 4;
+  return Array.from({ length: 6 }, (_, i) => `<circle r="1.5" fill="${color}" stroke="#04120a" stroke-width=".6" opacity=".95"><animateMotion path="${path}" dur="${f1(dur)}s" begin="${f1(-i * dur / 6 - r())}s" repeatCount="indefinite"/></circle>`).join('');
+}
+// Gauss arc: green lightning from Necron ground into a bordering enemy hex, flashing now and then.
+function gaussArc(x1, y1, x2, y2, r, color) {
+  const dur = 2.2 + r() * 2.5, begin = -(r() * dur), mx = (x1 + x2) / 2 + (r() - 0.5) * 6, my = (y1 + y2) / 2 + (r() - 0.5) * 6;
+  const zig = `M${f1(x1)} ${f1(y1)}L${f1(mx)} ${f1(my)}L${f1(x2)} ${f1(y2)}`;
+  return `<g opacity="0"><path d="${zig}" stroke="${color}" stroke-width="2.4" opacity=".35" filter="url(#glow)"/><path d="${zig}" stroke="#d9ffe6" stroke-width=".8"/>
+    <circle cx="${f1(x2)}" cy="${f1(y2)}" r="3" fill="${color}" opacity=".6" filter="url(#glow)"/>
+    <animate attributeName="opacity" values="0;0;1;.3;1;.6;0;0" keyTimes="0;.45;.48;.53;.58;.66;.75;1" dur="${f1(dur)}s" begin="${f1(begin)}s" repeatCount="indefinite"/></g>`;
+}
+
+// Supply line on a planet map: a dashed brass track from the depot with crates running along it.
+function supplyLine(x1, y1, x2, y2, r, accent) {
+  const len = Math.hypot(x2 - x1, y2 - y1), dur = Math.max(3, len / 14) * (0.85 + r() * 0.3);
+  const path = `M${f1(x1)} ${f1(y1)}L${f1(x2)} ${f1(y2)}`;
+  const crate = begin => `<rect x="-2.8" y="-2" width="5.6" height="4" fill="#c9a052" stroke="#2a1d10" stroke-width=".5"><animateMotion path="${path}" rotate="auto" dur="${f1(dur)}s" begin="${f1(begin)}s" repeatCount="indefinite"/></rect>`;
+  return `<g opacity=".9"><path d="${path}" stroke="#1a1206" stroke-width="3.4" opacity=".6"/>
+    <path d="${path}" stroke="${accent}" stroke-width="1.6" stroke-dasharray="5 3"><animate attributeName="stroke-dashoffset" values="14;0" dur="1.4s" repeatCount="indefinite"/></path>
+    ${crate(-r() * dur)}${crate(-r() * dur)}</g>`;
+}
+// Drukhari raid on an enemy hex: blade slashes that flash and fade, then strike again elsewhere in time.
+function raidSlash(x, y, r, color) {
+  const dur = 4 + r() * 4, begin = -(r() * dur), a = r() * 60 - 30;
+  const cut = (dx, len) => `<path d="M${f1(dx - len / 2)} ${f1(-len / 2)}L${f1(dx + len / 2)} ${f1(len / 2)}" stroke="${color}" stroke-width="1.9" stroke-linecap="round"/>`;
+  return `<g transform="translate(${f1(x)} ${f1(y)}) rotate(${f1(a)})" opacity="0">${cut(-2.5, 9)}${cut(0.5, 12)}${cut(3.5, 8)}
+    <animate attributeName="opacity" values="0;0;1;.4;0;0" keyTimes="0;.55;.6;.7;.8;1" dur="${f1(dur)}s" begin="${f1(begin)}s" repeatCount="indefinite"/></g>`;
+}
+// A slow shadowy veil drifting over Drukhari-held ground.
+function veil(x, y, r, color) {
+  const dur = 9 + r() * 6, dx = (r() - 0.5) * 16;
+  return `<ellipse cx="${f1(x)}" cy="${f1(y)}" rx="16" ry="8" fill="${color}" opacity="0" filter="url(#glow)">
+    <animate attributeName="opacity" values="0;.22;.12;.25;0" dur="${f1(dur)}s" begin="${f1(-r() * dur)}s" repeatCount="indefinite"/>
+    <animateTransform attributeName="transform" type="translate" values="0 0;${f1(dx)} -4;0 0" dur="${f1(dur)}s" repeatCount="indefinite"/></ellipse>`;
+}
+
 /**
  * Flavour layer for the current map.
  * ctx: { theme: 'necron'|'drukhari'|..., accent, accent2, level, worlds: [{x, y, id}], gates: [{x, y, id}], box, scale }
  * worlds = places held by the army's own faction; gates = portal pins.
  */
 export function flairSVG(ctx) {
-  const { theme, accent, accent2, worlds = [], gates = [], box, scale = 1, level, lanes = [], targets = [] } = ctx;
+  const { theme, accent, accent2, worlds = [], gates = [], box, scale = 1, level, lanes = [], targets = [], supply = [], front = [], arcs = [], seats = [] } = ctx;
   if (theme !== 'necron' && theme !== 'drukhari' && theme !== 'original') return '';
   const r = rand(`${theme}|${level}|${worlds.map(w => w.id).join(',')}`);
   const R = level === 'planet' ? 14 : level === 'system' ? 40 : 44;
   let o = '<g class="flair" pointer-events="none" aria-hidden="true">';
   if (theme === 'original') {
     for (const l of lanes.slice(0, 10)) o += shuttle(l[0], l[1], l[2], l[3], r, accent, scale);
-    for (const t of targets.slice(0, 4)) o += reticle(t.x, t.y, level === 'planet' ? 22 : 60, r, '#e0523a');
+    for (const l of supply.slice(0, 6)) o += supplyLine(l[0], l[1], l[2], l[3], r, accent);
+    for (const t of [...targets, ...front].slice(0, 4)) o += reticle(t.x, t.y, level === 'planet' ? 22 : 60, r, '#e0523a');
     return o + '</g>';
   }
   if (theme === 'necron') {
     if (box && level !== 'planet') o += dataPulses(box, r, accent);
     for (const w of worlds) o += (level === 'planet' ? '' : pulse(w.x, w.y, R, r, accent)) + glyphHalo(w.x, w.y, R, r, accent, level === 'planet' ? 0.6 : 1.2, level === 'planet' ? 1 : 4);
+    if (level === 'planet') {
+      for (const w of worlds.slice(0, 4)) o += scarabs(w.x, w.y, r, accent);
+      for (const a of arcs.slice(0, 4)) o += gaussArc(a[0], a[1], a[2], a[3], r, accent);
+      for (const t of seats.slice(0, 2)) o += glyphHalo(t.x, t.y, 26, r, accent, 0.9, 2);
+    }
     for (const g of gates) o += necronGate(g.x, g.y, scale, accent);
   } else {
     if (box && level !== 'planet') o += crackles(box, r, accent);
-    for (const w of worlds) o += runeRing(w.x, w.y, R * 1.15, r, accent2, level === 'planet' ? 0.5 : 1.1) + (level === 'planet' ? '' : wisps(w.x, w.y, R, r, accent));
+    for (const w of worlds) o += (level === 'planet' ? veil(w.x, w.y, r, accent2) : '') + runeRing(w.x, w.y, R * 1.15, r, accent2, level === 'planet' ? 0.5 : 1.1) + (level === 'planet' ? '' : wisps(w.x, w.y, R, r, accent));
+    for (const t of front.slice(0, 5)) o += raidSlash(t.x, t.y, r, "#ff4f8b");
     for (const g of gates) o += drukhariGate(g.x, g.y, scale, accent, accent2);
   }
   return o + '</g>';

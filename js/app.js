@@ -1021,7 +1021,25 @@ function planetLevelSVG() {
     for (let i = 0; i < Math.min(8, spots.length); i++) pick.push(spots[Math.floor((i * 7919 + 13) % spots.length)]);
     const worlds = pick.map(([q, r], i) => { const [x, y] = hexCenter(q, r); return { x, y, id: `${p.id}-${i}` }; });
     const gates = D().pins.filter(x => x.scope === planetScope(p.id) && x.icon === 'portal').map(x => ({ x: x.x, y: x.y, id: x.id }));
-    o += flair('planet', worlds, gates, null, 0.6);
+    // Front line: enemy-held hexes touching ours (Imperium target locks, Drukhari raids).
+    const terr = p.territory || {}, mine = new Set(spots.map(([q, r]) => `${q},${r}`));
+    const front = Object.entries(terr).filter(([k, f]) => f && !ours.has(f) && neighbours(...k.split(',').map(Number), map.n).some(([a, b]) => mine.has(`${a},${b}`)))
+      .map(([k]) => { const [x, y] = hexCenter(...k.split(',').map(Number)); return { x, y }; });
+    const frontPick = front.filter((_, i) => i % Math.max(1, Math.floor(front.length / 5)) === 0);
+    // Imperium supply lines: from the depot (a held city or hive, else the first held hex) out to held ground.
+    const byKey = new Map(map.tiles.map(t => [`${t.q},${t.r}`, t]));
+    const depotKey = [...mine].find(k => ['city', 'hive'].includes(byKey.get(k)?.feature)) || [...mine][0];
+    const supply = depotKey ? worlds.filter(w => Math.hypot(w.x - hexCenter(...depotKey.split(',').map(Number))[0], w.y - hexCenter(...depotKey.split(',').map(Number))[1]) > 25)
+      .map(w => { const [dx, dy] = hexCenter(...depotKey.split(',').map(Number)); return [dx, dy, w.x, w.y]; }) : [];
+    // Necron extras: gauss arcs from our hex into each front hex, and a glyph ring on any held tomb complex.
+    const arcs = frontPick.map(t => {
+      const k = Object.keys(terr).find(kk => { const [x, y] = hexCenter(...kk.split(',').map(Number)); return x === t.x && y === t.y; });
+      const n = k && neighbours(...k.split(',').map(Number), map.n).find(([a, b]) => mine.has(`${a},${b}`));
+      if (!n) return null;
+      const [x1, y1] = hexCenter(...n); return [x1, y1, t.x, t.y];
+    }).filter(Boolean);
+    const seats = [...mine].filter(k => byKey.get(k)?.feature === 'tomb').map(k => { const [x, y] = hexCenter(...k.split(',').map(Number)); return { x, y }; });
+    o += flair('planet', worlds, gates, null, 0.6, { supply, front: frontPick, arcs, seats });
   }
   o += chartFrame({ x: -14, y: -14, w: pb.w + 28, h: pb.h + 28 }, esc(p.name).toUpperCase());
   o += '<g class="pins">' + D().pins.filter(x => x.scope === planetScope(p.id)).map(pinSVG).join('') + '</g>';
