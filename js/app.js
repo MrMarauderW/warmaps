@@ -950,7 +950,9 @@ function sectorSVG() {
     const ours = ourFactions();
     const tracked = trackedPlanets();
     const worlds = d.systems.filter(s => ours.has(s.controller) || s.planets.some(p => ours.has(p.controller) || tracked.has(`${s.id}/${p.id}`))).map(s => ({ x: s.x, y: s.y, id: s.id }));
-    const gates = d.pins.filter(p => p.scope === 'sector' && p.icon === 'portal').map(p => ({ x: p.x, y: p.y, id: p.id }));
+    // Gates are ours only inside our territory rings (same 120 radius as drawn) and not tagged to another faction.
+    const inOurs = p => d.systems.some(s => ours.has(s.controller) && Math.hypot(s.x - p.x, s.y - p.y) <= 120);
+    const gates = ourGates(d.pins.filter(p => p.scope === 'sector'), ours, inOurs);
     // Imperium: shuttles on lanes between held worlds, targeting locks on enemy worlds next door.
     const mine = s => ours.has(s.controller) || s.planets.some(p => ours.has(p.controller));
     const enemy = s => (faction(s.controller) && !ours.has(s.controller)) || s.planets.some(p => faction(p.controller) && !ours.has(p.controller));
@@ -1003,7 +1005,7 @@ function systemSVG() {
       const R = orbitR(p.orbit || 1), a = (p.angle || 0) * Math.PI / 180;
       return { x: Math.cos(a) * R, y: Math.sin(a) * R, id: p.id };
     });
-    const gates = D().pins.filter(p => p.scope === s.id && p.icon === 'portal').map(p => ({ x: p.x, y: p.y, id: p.id }));
+    const gates = ourGates(D().pins.filter(p => p.scope === s.id), ours, () => ours.has(s.controller) || s.planets.some(p => ours.has(p.controller)));
     const pos = p => { const R = orbitR(p.orbit || 1), a = (p.angle || 0) * Math.PI / 180; return { x: Math.cos(a) * R, y: Math.sin(a) * R }; };
     const targets = s.planets.some(p => ours.has(p.controller)) ? s.planets.filter(p => faction(p.controller) && !ours.has(p.controller)).map(pos) : [];
     o += flair('system', worlds, gates, systemBox(s), clamp(S.k, 1, 3), { targets });
@@ -1028,7 +1030,11 @@ function planetLevelSVG() {
     const pick = [];
     for (let i = 0; i < Math.min(8, spots.length); i++) pick.push(spots[Math.floor((i * 7919 + 13) % spots.length)]);
     const worlds = pick.map(([q, r], i) => { const [x, y] = hexCenter(q, r); return { x, y, id: `${p.id}-${i}` }; });
-    const gates = D().pins.filter(x => x.scope === planetScope(p.id) && x.icon === 'portal').map(x => ({ x: x.x, y: x.y, id: x.id }));
+    const gates = ourGates(D().pins.filter(x => x.scope === planetScope(p.id)), ours, g => {
+      const hx = hexAt(g.x, g.y, map.n);
+      const holder = hx && (p.territory || {})[`${hx.q},${hx.r}`];
+      return holder ? ours.has(holder) : ours.has(p.controller);
+    });
     // Front line: enemy-painted hexes touching ours (Imperium target locks, Drukhari raids).
     const terr = p.territory || {};
     // Our ground for front-line effects: on a planet we hold, every hex the enemy hasn't painted; otherwise our painted hexes.
@@ -2571,6 +2577,10 @@ window.addEventListener('resize', applyVB);
 function ourFactions() {
   const test = PROFILE_RACE[themeId()];
   return test ? new Set(D().factions.filter(test).map(f => f.id)) : new Set();
+}
+// Portal pins that get our army's gate animation: a faction tag decides on its own; untagged gates are ours when on our ground.
+function ourGates(pins, ours, inArea) {
+  return pins.filter(p => p.icon === 'portal' && (p.faction ? ours.has(p.faction) : inArea(p))).map(p => ({ x: p.x, y: p.y, id: p.id }));
 }
 function flair(level, worlds, gates, box, scale = 1, extra = {}) {
   if (!MOTION || !PROFILE_RACE[themeId()]) return '';
