@@ -1,5 +1,6 @@
 // Ambient flavour animations for the army profiles. Purely decorative: drawn on top of the
 // map, ignore clicks, and switch off for people who turn off motion. All symbols are original.
+import { raceById } from './races.js';
 
 const NECRON_GLYPHS = [
   'M0 -6V6 M-4 -2H4 M-3 6H3',
@@ -144,6 +145,8 @@ function crackles(box, r, accent) {
 // A small transport shuttling along a lane between two held worlds, engine glowing.
 // A slow convoy plying a lane between two supplied Imperial worlds: a few transports, spaced around the round trip,
 // so some head out while others come back. Each keeps to its own side of the lane.
+// Supply ships share the Imperium fleet-pin drawing (24x24, nose up), turned to face along the lane.
+const IMPERIAL_SHIP = raceById('imperium')?.ship || 'M12 2 L19 21 L12 17 L5 21 Z';
 function convoy(x1, y1, x2, y2, r, accent, scale, count = 3) {
   const len = Math.hypot(x2 - x1, y2 - y1), dur = Math.max(30, len / 6) * (0.9 + r() * 0.2), s = 1.1 * scale;
   const nx = -(y2 - y1) / (len || 1), ny = (x2 - x1) / (len || 1), phase = r();
@@ -152,7 +155,7 @@ function convoy(x1, y1, x2, y2, r, accent, scale, count = 3) {
     const side = (i % 2 ? 1 : -1) * 3 * scale, ox = nx * side, oy = ny * side;
     const path = `M${f1(x1 + ox)} ${f1(y1 + oy)}L${f1(x2 + ox)} ${f1(y2 + oy)}L${f1(x1 + ox)} ${f1(y1 + oy)}`;
     o += `<g opacity=".95"><circle cx="${f1(-6 * s)}" r="${f1(2.4 * s)}" fill="#ffb44a" opacity=".85" filter="url(#glow)"><animate attributeName="opacity" values=".5;1;.6;.9;.5" dur="0.9s" repeatCount="indefinite"/></circle>
-      <path d="M${f1(7 * s)} 0L${f1(-4 * s)} ${f1(-3.4 * s)}L${f1(-2 * s)} 0L${f1(-4 * s)} ${f1(3.4 * s)}Z" fill="#c9b48a" stroke="#1a140e" stroke-width="${f1(0.8 * s)}"/>
+      <g transform="scale(${f1(0.55 * s)}) rotate(90) translate(-12 -12)"><path d="${IMPERIAL_SHIP}" fill="#c9b48a" stroke="#1a140e" stroke-width="1.4" stroke-linejoin="round"/></g>
       <animateMotion path="${path}" rotate="auto" dur="${f1(dur)}s" begin="${f1(-((phase + i / count) % 1) * dur)}s" repeatCount="indefinite"/></g>`;
   }
   return o;
