@@ -13,6 +13,8 @@ import { generateCampaign, LENGTHS, SHAPES, PLANET_MAPS, CAPITALS } from './rand
 /* ---------- helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s);
 const svg = $('#map');
+const shorten = (t, n) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t);
+{ const dlg = $('#dlg'), show = dlg.showModal.bind(dlg); dlg.showModal = () => { dlg.querySelector('h2')?.setAttribute('id', 'dlg-title'); show(); }; }
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = p => `${p}-${Math.random().toString(36).slice(2, 8)}`;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -79,6 +81,16 @@ const curPlanet = () => curSys()?.planets.find(p => p.id === S.planetId);
 // Gas giants have no surface to fight over, so they get no planet map.
 const hasGround = p => p && p.type !== 'gas';
 const planetScope = pid => `planet:${pid}`;
+// Where a pin sits, in words: open space, a system, or "System / Planet".
+function pinPlace(p) {
+  if (p.scope === 'sector') return 'open space';
+  if (String(p.scope).startsWith('planet:')) {
+    const id = p.scope.slice(7), s = D().systems.find(x => x.planets.some(q => q.id === id));
+    const pl = s?.planets.find(q => q.id === id);
+    return s ? `${s.name} / ${pl.name}` : '';
+  }
+  return sys(p.scope)?.name || '';
+}
 // Each planet's map size is rolled once from its id (35% small, 45% medium, 20% large) and never changes.
 // Planets that already had a size chosen earlier keep it, so painted territory still lines up.
 function rolledSize(p) {
@@ -116,6 +128,8 @@ function cleanJournal(j) {
   };
   const out = Object.assign(emptyJournal(), isObj(j) ? walk(j) : {});
   if (!isObj(out.profiles)) out.profiles = {};
+  for (const [k, v] of Object.entries(out.profiles)) if (!isObj(v)) delete out.profiles[k]; else section(out, k);
+  out.myFaction = typeof out.myFaction === 'string' ? out.myFaction : '';
   return out;
 }
 // Battles recorded since this browser last opened the campaign get a "New" tag for this visit.
@@ -149,7 +163,7 @@ function castData() {
 chan?.addEventListener('message', e => {
   const m = e.data || {};
   if (!STORY_VIEW && m.type === 'hello' && m.key === journalKey()) castData();
-  if (STORY_VIEW && m.type === 'data' && m.key === journalKey()) { S.data = m.data; renderTop(); renderPanel(); }
+  if (STORY_VIEW && m.type === 'data' && m.key === journalKey()) { S.data = normalize(m.data); renderTop(); renderPanel(); }
 });
 window.addEventListener('storage', e => {
   if (e.key === journalKey()) { loadJournal(); if (S.tab === 'story' || S.storyOpen) renderPanel(); }
@@ -186,11 +200,11 @@ function sanitize(d) {
   d.factions = list('factions').map(f => ({ ...f, id: cleanId(f.id) || uid('fac'), name: cleanText(f.name), color: cleanColor(f.color, NEUTRAL), race: raceById(f.race) ? f.race : '' }));
   d.systems = list('systems').map(s => ({
     ...s, id: cleanId(s.id) || uid('sys'), name: cleanText(s.name), notes: cleanText(s.notes), controller: cleanId(s.controller),
-    x: cleanNum(s.x, 800), y: cleanNum(s.y, 500), star: cleanColor(s.star, STAR_COLORS[0]),
+    x: clamp(cleanNum(s.x, 800), -COORD_MAX, COORD_MAX), y: clamp(cleanNum(s.y, 500), -COORD_MAX, COORD_MAX), star: cleanColor(s.star, STAR_COLORS[0]),
     planets: (Array.isArray(s.planets) ? s.planets.filter(isObj) : []).map(p => {
       const q = {
         ...p, id: cleanId(p.id) || uid('pl'), name: cleanText(p.name), notes: cleanText(p.notes), controller: cleanId(p.controller),
-        type: oneOf(p.type, Object.keys(PLANET_TYPES), 'dead'), orbit: cleanNum(p.orbit, 1), angle: cleanNum(p.angle, 0), size: cleanNum(p.size, 12),
+        type: oneOf(p.type, Object.keys(PLANET_TYPES), 'dead'), orbit: clamp(Math.round(cleanNum(p.orbit, 1)), 1, 12), angle: cleanNum(p.angle, 0) % 360, size: clamp(cleanNum(p.size, 12), 4, 60),
       };
       if (p.mapSize != null && !(p.mapSize in MAP_SIZES)) delete q.mapSize;
       if (p.mapSeed != null) q.mapSeed = cleanNum(p.mapSeed, 0);
@@ -210,10 +224,10 @@ function sanitize(d) {
   d.lanes = (Array.isArray(d.lanes) ? d.lanes : []).filter(l => Array.isArray(l) && l.length === 2).map(l => l.map(cleanId)).filter(l => l[0] && l[1]);
   d.pins = list('pins').map(p => {
     const q = { ...p, id: cleanId(p.id) || uid('pin'), scope: String(p.scope ?? '').startsWith('planet:') ? planetScope(cleanId(String(p.scope).slice(7))) : cleanId(p.scope) || 'sector', faction: cleanId(p.faction), label: cleanText(p.label), notes: cleanText(p.notes),
-      icon: oneOf(p.icon, Object.keys(ICONS), 'note'), x: cleanNum(p.x, 0), y: cleanNum(p.y, 0) };
+      icon: oneOf(p.icon, Object.keys(ICONS), 'note'), x: clamp(cleanNum(p.x, 0), -COORD_MAX, COORD_MAX), y: clamp(cleanNum(p.y, 0), -COORD_MAX, COORD_MAX) };
     if ('planet' in p) q.planet = cleanId(p.planet);
     if (p.hazard != null && !(p.hazard in HAZARDS)) delete q.hazard;
-    if (p.radius != null) q.radius = cleanNum(p.radius, DEFAULT_RADIUS);
+    if (p.radius != null) q.radius = clamp(cleanNum(p.radius, 0) || DEFAULT_RADIUS[q.scope === 'sector' ? 'sector' : 'system'], 20, 1500);
     return q;
   });
   d.battles = list('battles').map(b => {
@@ -231,15 +245,38 @@ function sanitize(d) {
   return d;
 }
 
+// Hand-edited or imported files can repeat ids; every id must be unique or edits hit the wrong item.
+const COORD_MAX = 20000;
+function dedupe(list, prefix, { drop = false } = {}) {
+  const seen = new Set();
+  return list.filter(x => {
+    if (!seen.has(x.id)) { seen.add(x.id); return true; }
+    if (drop) return false;
+    let id; do id = uid(prefix); while (seen.has(id));
+    x.id = id; seen.add(id); return true;
+  });
+}
 // Drop references to things that no longer exist (older saves, imported backups).
 function repair(d) {
+  d.factions = dedupe(d.factions, 'fac', { drop: true });
+  d.systems = dedupe(d.systems, 'sys');
+  const plSeen = new Set();
+  for (const s of d.systems) s.planets = s.planets.filter(p => { if (plSeen.has(p.id)) { let id; do id = uid('pl'); while (plSeen.has(id)); p.id = id; } plSeen.add(p.id); return true; });
+  d.pins = dedupe(d.pins, 'pin');
+  d.battles = dedupe(d.battles, 'bt');
+  const laneSeen = new Set();
+  d.lanes = d.lanes.filter(l => { const k = [...l].sort().join('|'); if (laneSeen.has(k)) return false; laneSeen.add(k); return true; });
   const facs = new Set(d.factions.map(f => f.id)), sysIds = new Set(d.systems.map(s => s.id));
   const pl = new Set(d.systems.flatMap(s => s.planets.map(p => p.id)));
   for (const s of d.systems) {
     if (s.controller && !facs.has(s.controller)) s.controller = '';
     for (const p of s.planets) {
       if (p.controller && !facs.has(p.controller)) p.controller = '';
-      for (const [k, v] of Object.entries(p.territory || {})) if (!facs.has(v)) delete p.territory[k];
+      const n = MAP_SIZES[p.mapSize || defaultMapSize(p)] || 64;
+      for (const [k, v] of Object.entries(p.territory || {})) {
+        const [q, r] = k.split(',').map(Number);
+        if (!facs.has(v) || q < 0 || q >= n || r < 0 || r >= n) delete p.territory[k];
+      }
       for (const [k, v] of Object.entries(p.fallen || {})) if (!facs.has(v)) delete p.fallen[k];
     }
   }
@@ -331,13 +368,25 @@ function stats() {
 }
 
 /* ---------- mutations / undo ---------- */
-function snapshot() {
-  S.undo.push(JSON.stringify(D()));
-  if (S.undo.length > 100) S.undo.shift();
-  S.redo = [];
+// Each undo step stores the data and the unsaved-changes list as they were, so undo unwinds both.
+function snapshot(pre) {
+  S.undo.push(pre ?? JSON.stringify(D()));
+  (S.undoChanges ||= []).push(S.changes.slice());
+  if (S.undo.length > 100) { S.undo.shift(); S.undoChanges.shift(); }
+  S.redoKept = { redo: S.redo, redoChanges: S.redoChanges || [] };
+  S.redo = []; S.redoChanges = [];
 }
-function mutate(label, fn, { panel = true } = {}) {
-  snapshot();
+// A snapshot taken for an action that ended up changing nothing: drop it and give Redo back.
+function dropSnapshot() {
+  S.undo.pop(); S.undoChanges?.pop();
+  if (S.redoKept) { S.redo = S.redoKept.redo; S.redoChanges = S.redoKept.redoChanges; }
+  S.redoKept = null;
+  renderToolbar();
+}
+function resetHistory() { S.undo = []; S.redo = []; S.undoChanges = []; S.redoChanges = []; S.redoKept = null; S.liveSnap = null; }
+const isDirtyNow = () => !!S.indexDirty || !!(S.needsBranch && S.legacy && S.edit) || JSON.stringify(D()) !== S.base;
+function mutate(label, fn, { panel = true, pre } = {}) {
+  snapshot(pre);
   fn(D());
   syncOwnership(D(), true);
   S.changes.push(label);
@@ -347,21 +396,28 @@ function mutate(label, fn, { panel = true } = {}) {
 }
 function undo() {
   if (!S.undo.length) return;
-  S.redo.push(JSON.stringify(D()));
-  S.data = JSON.parse(S.undo.pop());
+  S.redo.push(JSON.stringify(D())); (S.redoChanges ||= []).push(S.changes.slice());
+  S.data = JSON.parse(S.undo.pop()); S.changes = S.undoChanges?.pop() || [];
   afterHistory();
 }
 function redo() {
   if (!S.redo.length) return;
-  S.undo.push(JSON.stringify(D()));
-  S.data = JSON.parse(S.redo.pop());
+  S.undo.push(JSON.stringify(D())); (S.undoChanges ||= []).push(S.changes.slice());
+  S.data = JSON.parse(S.redo.pop()); S.changes = S.redoChanges?.pop() || [];
   afterHistory();
 }
 function afterHistory() {
-  if (S.systemId && !curSys()) { S.level = 'sector'; S.systemId = null; }
+  S.laneStart = null; S.liveSnap = null; // a half-drawn lane may start at something undo just removed
+  let fit_ = false;
+  if (S.level === 'planet' && !curPlanet()) { S.level = 'system'; S.planetId = null; fit_ = true; }
+  if (S.systemId && !curSys()) { S.level = 'sector'; S.systemId = null; S.planetId = null; fit_ = true; }
+  if (fit_) history.replaceState(null, '', location.pathname + location.search + (S.level === 'system' ? `#${encodeURIComponent(S.systemId)}` : ''));
   if (S.sel && !resolveSel(S.sel)) S.sel = null;
-  setDirty(true);
+  const dirty = isDirtyNow();
+  if (!dirty) S.changes = [];
+  setDirty(dirty);
   render();
+  if (fit_) fit();
 }
 function setDirty(v) {
   S.dirty = v;
@@ -382,7 +438,7 @@ async function discardChanges() {
   const stillExists = savedIndex.some(c => c.slug === S.slug) || S.legacy?.slug === S.slug;
   S.index = savedIndex;
   S.indexDirty = false;
-  S.changes = []; S.undo = []; S.redo = []; S.battleDraft = null; S.laneStart = null;
+  S.changes = []; resetHistory(); S.battleDraft = null; S.laneStart = null;
   if (stillExists) {
     S.data = normalize(JSON.parse(S.base));
   } else {
@@ -415,17 +471,30 @@ async function readJson(path, ref) {
   return token ? gh.apiGet(token, loc, path, ref) : gh.rawGet(loc, path);
 }
 
+// A failed read must never look like "nothing saved yet": that path shows the old sample file,
+// and saving over it would replace the real campaign. Failures set S.loadError and stop editing.
+function loadMsg(e, what = 'the campaigns') {
+  if (e instanceof SyntaxError) return `The data for ${what} on GitHub couldn't be read (the file looks damaged). Nothing was changed.`;
+  if (e?.status === 403) return `GitHub refused to send ${what} (it may be rate-limiting this connection). Wait a minute and try again.`;
+  if (e?.status) return `GitHub had a problem sending ${what} (error ${e.status}). Try again in a minute.`;
+  return `Couldn't reach GitHub to load ${what}. Check your connection and try again.`;
+}
 async function loadIndex() {
   S.needsBranch = false;
   S.legacy = null;
   S.head = null;
+  S.loadError = null;
   if (token) {
-    try { S.head = await gh.getHead(token, loc); } catch (e) { console.warn(e); }
+    try { S.head = await gh.getHead(token, loc); } catch (e) {
+      if (e.status === 401) { setToken(null); S.loginExpired = true; } // read as a visitor instead
+      else { console.warn(e); S.loadError = loadMsg(e); S.index = []; return; }
+    }
   }
   let index = null;
-  try {
-    index = (token && !S.head) ? null : await readJson('campaigns.json', S.head);
-  } catch (e) { console.warn('Index load failed', e); }
+  if (!(token && !S.head)) {
+    try { index = await readJson('campaigns.json', S.head); } catch (e) { console.warn('Index load failed', e); S.loadError = loadMsg(e); S.index = []; return; }
+    if (index != null && !Array.isArray(index)) { S.loadError = loadMsg(new SyntaxError('bad index'), 'the campaign list'); S.index = []; return; }
+  }
   if (Array.isArray(index)) {
     S.index = index.filter(isObj).map(c => ({ ...c, slug: cleanId(c.slug), name: cleanText(c.name), status: c.status === 'archived' ? 'archived' : 'active', created: cleanText(c.created) })).filter(c => c.slug);
     return;
@@ -450,19 +519,24 @@ async function loadIndex() {
 
 async function loadCampaign(slug) {
   S.slug = slug;
+  S.loadFailed = false;
+  if (S.loadError && !S.index.length) S.loadFailed = true;
+  else S.loadError = null;
   let data = null;
   if (S.legacy?.slug === slug) data = JSON.parse(JSON.stringify(S.legacy.data));
   else {
-    try { data = await readJson(campaignPath(slug), S.head); } catch (e) { console.warn(e); }
+    try { data = await readJson(campaignPath(slug), S.head); } catch (e) { console.warn(e); S.loadFailed = true; S.loadError = loadMsg(e, 'this campaign'); }
+    if (data != null && !isObj(data)) { data = null; S.loadFailed = true; S.loadError = loadMsg(new SyntaxError('bad campaign'), 'this campaign'); }
   }
   S.data = normalize(data || { meta: { name: entry()?.name || 'Untitled campaign' } });
   S.base = JSON.stringify(S.data);
   S.baseIndex = JSON.stringify(S.index);
-  S.undo = []; S.redo = []; S.changes = [];
-  S.sel = null; S.battleDraft = null;
+  resetHistory(); S.changes = [];
+  S.sel = null; S.battleDraft = null; S.laneStart = null;
   setDirty(false);
   loadJournal();
-  if (!STORY_VIEW) markFresh();
+  if (!STORY_VIEW && !S.loadFailed) markFresh();
+  if (S.loadFailed && S.edit) S.edit = false;
 }
 
 function pickSlug() {
@@ -472,8 +546,12 @@ function pickSlug() {
   return (active[0] || S.index[0])?.slug || null;
 }
 
-async function openCampaign(slug, { replace = false } = {}) {
-  if (S.dirty && !confirm('You have unsaved changes in this campaign. Switch anyway and lose them?')) { renderTop(); return; }
+async function openCampaign(slug, { replace = false, fromHistory = false } = {}) {
+  if (S.dirty && !confirm('You have unsaved changes in this campaign. Switch anyway and lose them?')) {
+    if (fromHistory) { const u = new URL(location.href); u.searchParams.set('c', S.slug); history.pushState(null, '', u); }
+    renderTop(); return;
+  }
+  if (S.dirty) { S.index = JSON.parse(S.baseIndex || '[]'); S.indexDirty = false; } // an unsaved new campaign is dropped, not published later
   await loadCampaign(slug);
   const url = new URL(location.href);
   url.searchParams.set('c', slug);
@@ -482,6 +560,7 @@ async function openCampaign(slug, { replace = false } = {}) {
   if (archived() && S.edit) S.edit = false;
   S.level = 'sector'; S.systemId = null;
   render(); fit();
+  if (S.loadError) toast(S.loadError);
 }
 
 /* ---------- saving ---------- */
@@ -500,6 +579,7 @@ function filesToSave() {
 
 async function save() {
   if (!S.dirty) return;
+  if (S.loadFailed) { toast('This campaign did not load properly, so saving is blocked to protect the copy on GitHub. Reload the page.'); return; }
   const btn = $('#btn-save');
   btn.disabled = true; btn.textContent = 'Saving…';
   try {
@@ -521,14 +601,16 @@ async function save() {
     S.lastConflicts = [];
     if (cf.length) {
       const dlg = $('#dlg');
-      dlg.innerHTML = `<form method="dialog"><h2>Saved, and merged with someone else's changes</h2><p>Someone saved while you were editing. Both sets of changes were combined. These details were changed by both of you, and <strong>your version was kept</strong>:</p><ul class="changelog">${cf.map(c => `<li>${esc(c)}</li>`).join('')}</ul><p class="muted small">If that's wrong, fix it and save again.</p><div class="row"><button value="ok" class="primary">OK</button></div></form>`;
+      dlg.innerHTML = `<form method="dialog"><h2>Saved, and merged with someone else's changes</h2><p>Someone saved while you were editing. Both sets of changes were combined. These details were changed by both of you; <strong>your version was kept</strong> each time:</p><ul class="changelog">${cf.map(c => `<li>${esc(c)}</li>`).join('')}</ul><p class="muted small">If that's wrong, fix it and save again.</p><div class="row"><button value="ok" class="primary">OK</button></div></form>`;
       dlg.showModal();
     } else if (S.merged) toast('Saved. Someone else saved meanwhile; both sets of changes were combined.');
     else toast('Saved. Viewers see it within about 5 minutes.');
     S.merged = false;
   } catch (e) {
     if (e.status === 401 || e.status === 403) toast('GitHub refused the save. Your login may have expired or lacks write access. Log in again.');
-    else toast(`Save failed: ${e.message}`);
+    else if (!e.status && !(e.message === 'Failed to fetch' || /too long/.test(e.message))) toast('Save failed: GitHub sent back an answer the site could not read. Your changes are still here; press Save again in a minute.');
+    else if (!e.status) toast(`Save failed: couldn't reach GitHub${/too long/.test(e.message) ? ' (it took too long to answer)' : ''}. Your changes are still here; check your connection and press Save again.`);
+    else toast(`Save failed: GitHub answered with error ${e.status}. Your changes are still here; try Save again in a minute.`);
   } finally {
     btn.disabled = false; btn.textContent = 'Save';
   }
@@ -542,26 +624,37 @@ async function mergeWithLatest() {
   const conflicts = [];
   const merged = normalize(merge3(JSON.parse(S.base), D(), theirs, '', conflicts));
   S.merged = true;
-  const mergedIndex = merge3(JSON.parse(S.baseIndex || '[]'), S.index, theirsIndex, '', []);
+  const indexConflicts = [];
+  const mergedIndex = merge3(JSON.parse(S.baseIndex || '[]'), S.index, theirsIndex, '', indexConflicts);
   S.data = merged; S.index = mergedIndex; S.head = head; S.needsBranch = !head;
   S.indexDirty = true;
   S.base = JSON.stringify(theirs); S.baseIndex = JSON.stringify(theirsIndex);
   if (S.sel && !resolveSel(S.sel)) S.sel = null;
   render();
-  S.lastConflicts = (S.lastConflicts || []).concat(conflicts.map(describeConflict));
+  S.lastConflicts = (S.lastConflicts || []).concat(conflicts.map(c => describeConflict(c, [D(), theirs])),
+    indexConflicts.map(c => describeConflict(c, [S.index, theirsIndex], 'campaign list')));
 }
-function describeConflict(path) {
-  const parts = path.split('.').filter(Boolean);
+// Turn a merge conflict into a sentence: names (looked up in my copy, then theirs) and both values.
+function describeConflict(c, roots, rootName = 'campaign') {
+  const parts = String(c.path).split('.').filter(Boolean);
   const names = [];
-  let node = D();
-  for (const p of parts) {
-    if (Array.isArray(node)) node = node.find(x => x.id === p);
-    else node = node?.[p];
-    if (node && typeof node === 'object' && (node.name || node.title || node.label)) names.push(node.name || node.title || node.label);
+  for (const root of roots) {
+    const found = [];
+    let node = root;
+    for (const p of parts) {
+      if (Array.isArray(node)) node = node.find(x => x.id === p || x.slug === p);
+      else node = node?.[p];
+      if (node && typeof node === 'object' && (node.name || node.title || node.label)) found.push(node.name || node.title || node.label);
+    }
+    if (found.length > names.length) names.splice(0, names.length, ...found);
   }
   const field = parts[parts.length - 1];
-  const label = { controller: 'owner', name: 'name', notes: 'notes', title: 'title', winner: 'result', label: 'label' }[field] || field;
-  return `${names.join(' › ') || 'campaign'}: ${label}`;
+  const label = { controller: 'owner', name: 'name', notes: 'notes', title: 'title', winner: 'result', label: 'label', status: 'status' }[field] || field;
+  const show = v => (v == null || v === '' ? '(empty)' : typeof v === 'object' ? (v.name || v.title || v.label || 'details') : String(v)).slice(0, 80);
+  const where = names.join(' › ') || rootName;
+  if (c.kind === 'iDeleted') return `${where}: you deleted it, but they had edited it. Your deletion was kept.`;
+  if (c.kind === 'theyDeleted') return `${where}: they deleted it, but you had edited it. Your copy was kept.`;
+  return `${where}, ${label}: you had "${show(c.mine)}", they had "${show(c.theirs)}". Yours was kept.`;
 }
 
 function exportJson() {
@@ -905,14 +998,24 @@ function pinD(p) {
 function pinIcon(p, size) {
   return `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${pinD(p)}"/></svg>`;
 }
+// Sector pins: put the label above the pin when below it would cover a system or its name.
+function pinLabelAbove(p, s) {
+  if (p.scope !== 'sector' || !p.label) return false;
+  const box = (cx, cy, w, h) => ({ x0: cx - w / 2, x1: cx + w / 2, y0: cy - h / 2, y1: cy + h / 2 });
+  const hit = (A, B) => A.x0 < B.x1 && B.x0 < A.x1 && A.y0 < B.y1 && B.y0 < A.y1;
+  const lbl = y => box(p.x, p.y + y * s, p.label.length * 8.5 * s, 18 * s);
+  const obstacles = D().systems.flatMap(sy => [box(sy.x, sy.y, 64 * s, 64 * s), box(sy.x, sy.y + 45 * s, sy.name.length * 11 * s, 20 * s)]);
+  const below = lbl(25), above = lbl(-27);
+  return obstacles.some(o => hit(below, o)) && !obstacles.some(o => hit(above, o));
+}
 function pinSVG(p) {
   const c = fColor(p.faction), s = scaleFor();
   const sel = S.sel?.kind === 'pin' && S.sel.id === p.id ? ' sel' : '';
-  return `<g class="pin${sel}" data-kind="pin" data-id="${esc(p.id)}" transform="translate(${p.x} ${p.y}) scale(${s})" style="color:${esc(/^#[0-9a-f]{6}$/i.test(c) ? mix(c, ...theme().chart.pinIconMix) : c)}"><title>${esc(p.label || ICONS[p.icon]?.label || 'Pin')}: ${S.edit ? TIPS.editPin : TIPS.viewPin}</title>
+  return `<g class="pin${sel}" data-kind="pin" data-id="${esc(p.id)}" tabindex="0" focusable="true" role="button" aria-label="${esc(p.label || ICONS[p.icon]?.label || 'Pin')} (pin)" transform="translate(${p.x} ${p.y}) scale(${s})" style="color:${esc(/^#[0-9a-f]{6}$/i.test(c) ? mix(c, ...theme().chart.pinIconMix) : c)}"><title>${esc(p.label || ICONS[p.icon]?.label || 'Pin')}: ${S.edit ? TIPS.editPin : TIPS.viewPin}</title>
     <circle class="hit" r="${Math.max(20, 22 * S.k / s)}"/>
     <circle class="pinbg" r="14"${faction(p.faction) ? ` style="stroke:${esc(fColor(p.faction))}"` : ''}/>
     <g transform="translate(-9 -9) scale(.75)" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${pinD(p)}"/></g>
-    ${p.label ? `<text class="pinlabel" y="30" style="fill:${esc(c)}">${esc(p.label)}</text>` : ''}
+    ${p.label ? `<text class="pinlabel" y="${pinLabelAbove(p, s) ? -22 : 30}" style="fill:${esc(c)}">${esc(p.label)}</text>` : ''}
   </g>`;
 }
 
@@ -942,7 +1045,7 @@ function sectorSVG() {
       const a = (-90 + i * 45) * Math.PI / 180;
       return claimable(p) ? `<circle class="pdot" cx="${(Math.cos(a) * 25).toFixed(1)}" cy="${(Math.sin(a) * 25).toFixed(1)}" r="2.6" fill="${esc(fColor(p.controller))}"/>` : `<circle class="pdot" cx="${(Math.cos(a) * 25).toFixed(1)}" cy="${(Math.sin(a) * 25).toFixed(1)}" r="2" fill="none" stroke="${esc(NEUTRAL)}" stroke-width="1"/>`;
     }).join('');
-    return `<g class="system${sel}${start}" data-kind="system" data-id="${esc(s.id)}" transform="translate(${s.x} ${s.y}) scale(${sc})"><title>${esc(s.name)}: ${S.edit ? TIPS.editSystem : TIPS.viewSystem}</title>
+    return `<g class="system${sel}${start}" data-kind="system" data-id="${esc(s.id)}" tabindex="0" focusable="true" role="button" aria-label="${esc(s.name)} (system)" transform="translate(${s.x} ${s.y}) scale(${sc})"><title>${esc(s.name)}: ${S.edit ? TIPS.editSystem : TIPS.viewSystem}</title>
       <circle class="hit" r="${Math.max(34, 22 * S.k / sc)}"/>
       <circle class="selring" r="31"/>
       ${systemRing(s)}
@@ -964,7 +1067,7 @@ function sectorSVG() {
     const mine = s => ours.has(s.controller) || s.planets.some(p => ours.has(p.controller));
     const enemy = s => (faction(s.controller) && !ours.has(s.controller)) || s.planets.some(p => faction(p.controller) && !ours.has(p.controller));
     // Convoys only run between worlds still fully in our hands: one enemy-held planet at either end cuts the route.
-    const supplied = s => mine(s) && !enemy(s);
+    const supplied = s => ours.has(s.controller) && !enemy(s);
     const lanes = [], targets = new Map();
     for (const [a, b2] of d.lanes) {
       const A = sys(a), B = sys(b2);
@@ -976,7 +1079,7 @@ function sectorSVG() {
     o += flair('sector', worlds, gates, sectorBox(), scaleFor(), { lanes, targets: [...targets.values()] });
   }
   o += '<g class="pins">' + d.pins.filter(p => p.scope === 'sector').map(pinSVG).join('') + '</g>';
-  o += chartFrame(sectorBox(), esc(d.meta.name || 'Sector').toUpperCase());
+  o += chartFrame(sectorBox(), esc(shorten(d.meta.name || 'Sector', 28)).toUpperCase());
   return o;
 }
 
@@ -996,7 +1099,7 @@ function systemSVG() {
     const x = Math.cos(a) * R, y = Math.sin(a) * R, sz = p.size || 14;
     const ctl = faction(p.controller);
     const sel = S.sel?.kind === 'planet' && S.sel.id === p.id ? ' sel' : '';
-    return `<g class="planet${sel}" data-kind="planet" data-id="${esc(p.id)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${sc})"><title>${esc(p.name)}: ${S.edit ? TIPS.editPlanet : TIPS.viewPlanet}</title>
+    return `<g class="planet${sel}" data-kind="planet" data-id="${esc(p.id)}" tabindex="0" focusable="true" role="button" aria-label="${esc(p.name)} (planet)" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${sc})"><title>${esc(p.name)}: ${S.edit ? TIPS.editPlanet : TIPS.viewPlanet}</title>
       <circle class="hit" r="${Math.max(sz + 14, 22 * S.k / sc)}"/>
       <circle class="selring" r="${sz + 12}"/>
       ${ctl ? `<circle class="ctl" r="${sz + 6}" stroke="${esc(ctl.color)}"/>` : claimable(p) ? '' : `<circle class="noclaim" r="${sz + 6}"/>`}
@@ -1018,7 +1121,7 @@ function systemSVG() {
     o += flair('system', worlds, gates, systemBox(s), clamp(S.k, 1, 3), { targets });
   }
   o += '<g class="pins">' + D().pins.filter(p => p.scope === s.id).map(pinSVG).join('') + '</g>';
-  o += chartFrame(systemBox(s), esc(s.name).toUpperCase());
+  o += chartFrame(systemBox(s), esc(shorten(s.name, 28)).toUpperCase());
   return o;
 }
 
@@ -1133,7 +1236,7 @@ function planetLevelSVG() {
     const seats = [...mine].filter(k => ['powercore', 'tomb'].includes(byKey.get(k)?.feature)).map(k => { const [x, y] = hexCenter(...k.split(',').map(Number)); return { x, y }; });
     o += flair('planet', worlds, gates, null, 0.6, { supply, severed, front: frontPick, arcs, seats });
   }
-  o += chartFrame({ x: -14, y: -14, w: pb.w + 28, h: pb.h + 28 }, esc(p.name).toUpperCase());
+  o += chartFrame({ x: -14, y: -14, w: pb.w + 28, h: pb.h + 28 }, esc(shorten(p.name, 28)).toUpperCase());
   o += '<g class="pins">' + D().pins.filter(x => x.scope === planetScope(p.id)).map(pinSVG).join('') + '</g>';
   return o;
 }
@@ -1168,7 +1271,7 @@ function renderTop() {
   const eb = $('#btn-edit');
   eb.textContent = S.edit ? 'Done' : archived() ? 'Archived' : (token ? 'Edit' : 'Log in to edit');
   eb.disabled = !S.edit && archived();
-  eb.title = archived() ? 'This campaign is archived and read-only. Unarchive it from the menu.'
+  eb.title = archived() ? `This campaign is archived and read-only.${token ? ' The GM can unarchive it from the menu.' : ''}`
     : S.edit ? 'Stop editing. Unsaved changes are kept until you Save or Cancel them.'
       : token ? 'Start editing the map' : 'Log in to edit (you need to be invited)';
   eb.classList.toggle('on', S.edit);
@@ -1208,7 +1311,7 @@ function renderToolbar() {
   if (S.edit) {
     const tools = TOOLS.filter(t => t.levels.includes(S.level) && !(t.id === 'paint' && curPlanet() && !claimable(curPlanet())));
     if (!tools.some(t => t.id === S.tool)) S.tool = 'select';
-    tb.innerHTML = tools.map(t => `<button data-tool="${t.id}" class="${S.tool === t.id ? 'on' : ''}" title="${t.title} (${t.key.toUpperCase()})">${icon(t.icon, 20)}<span>${t.label}</span></button>`).join('')
+    tb.innerHTML = tools.map(t => `<button data-tool="${t.id}" class="${S.tool === t.id ? 'on' : ''}" aria-pressed="${S.tool === t.id}" title="${t.title} (${t.key.toUpperCase()})">${icon(t.icon, 20)}<span>${t.label}</span></button>`).join('')
       + '<span class="div"></span>'
       + `<button data-act="undo" title="Undo your last change (Ctrl+Z)" ${S.undo.length ? '' : 'disabled'}>${icon('undo', 20)}<span>Undo</span></button>`
       + `<button data-act="redo" title="Redo what you just undid (Ctrl+Y)" ${S.redo.length ? '' : 'disabled'}>${icon('redo', 20)}<span>Redo</span></button>`;
@@ -1301,7 +1404,8 @@ function panelOverview() {
     + rank.map(({ f, s }) => `<tr><td>${chip(f.id)}</td><td>${s.systems}</td><td>${s.planets}</td><td>${s.wins}</td><td>${s.losses}</td></tr>`).join('')
     + '</tbody></table>';
   h += changeLogCard(6);
-  if (!D().systems.length) h += `<p class="muted">This campaign has no map yet.${S.edit ? ' Use the System tool to place the first star system.' : ''}</p>`;
+  if (S.level === 'sector' && D().systems.length) h += `<details class="syslist"><summary>All systems (${D().systems.length})</summary><ul class="list">${[...D().systems].sort((x, y) => x.name.localeCompare(y.name)).map(s => `<li><a href="#" data-goto="${esc(s.id)}" data-planet="" aria-label="Open ${esc(s.name)}">${esc(s.name)}</a>${s.controller ? chip(s.controller) : '<span class="muted small">unclaimed</span>'}</li>`).join('')}</ul></details>`;
+  if (!D().systems.length && !S.loadFailed) h += `<p class="muted">This campaign has no map yet.${S.edit ? ' Use the System tool to place the first star system.' : ''}</p>`;
   return h;
 }
 
@@ -1322,8 +1426,8 @@ function panelSystem(s) {
   const t = `system:${s.id}`;
   let h = '';
   if (S.edit) {
-    h += `<h2>Star system</h2>${field('Name', inp(t, 'name', s.name))}${s.planets.length
-      ? `<div class="field"><span>Held by</span><div class="row">${chip(s.controller)}<span class="muted small">whoever holds all its planets</span></div></div>`
+    h += `<h2>Star system</h2>${field('Name', inp(t, 'name', s.name))}${s.planets.some(claimable)
+      ? `<div class="field"><span>Held by</span><div class="row">${chip(s.controller)}<span class="muted small">whoever holds all its claimable planets</span></div></div>`
       : field('Controlled by', sel(t, 'controller', factionOptions(s.controller)))}`
       + field('Star colour', `<input type="color" data-target="${t}" data-bind="star" value="${esc(s.star || '#ffd27a')}" title="Colour of the star at the centre">`)
       + field('Notes / lore', area(t, 'notes', s.notes));
@@ -1391,11 +1495,15 @@ function panelPlanetMap(p) {
   let h = `<h2>${esc(p.name)}</h2><div class="row">${claimable(p) ? chip(p.controller) : '<span class="tag">Unclaimable</span>'}<span class="muted">${esc(p.type || '')} world${p.capital ? ' · capital' : ''} · ${MAP_SIZES[size]}×${MAP_SIZES[size]} hexes</span></div>`;
   if (S.sel?.kind === 'hex') {
     const tile = map.tiles[S.sel.r * map.n + S.sel.q];
-    const holder = (p.territory || {})[`${S.sel.q},${S.sel.r}`];
-    h += `<section class="card"><h3>Hex ${S.sel.q + 1}, ${S.sel.r + 1}</h3><div class="row"><span class="sw-mini" style="background:${TERRAIN[tile.terrain]?.color}"></span>${esc(TERRAIN[tile.terrain]?.name || tile.terrain)}${tile.feature ? ` · <strong>${esc(FEATURES[tile.feature].name)}</strong>` : ''}</div>${faction(holder) ? `<div class="row">Held by ${chip(holder)}</div>` : ''}</section>`;
+    const painted = (p.territory || {})[`${S.sel.q},${S.sel.r}`];
+    const holder = painted || (claimable(p) ? p.controller : '');
+    h += `<section class="card"><h3>Hex ${S.sel.q + 1}, ${S.sel.r + 1}</h3><div class="row"><span class="sw-mini" style="background:${TERRAIN[tile.terrain]?.color}"></span>${esc(TERRAIN[tile.terrain]?.name || tile.terrain)}${tile.feature ? ` · <strong>${esc(FEATURES[tile.feature].name)}</strong>` : ''}</div>${faction(holder) ? `<div class="row">Held by ${chip(holder)}${painted ? '' : '<span class="muted small">the planet\'s holder (not painted)</span>'}</div>` : ''}</section>`;
   }
   if (S.edit) h += claimable(p) ? '<p class="muted small">Use the <strong>Territory</strong> tool on the left to paint who holds which ground.</p>' : '<p class="muted small">Nobody can hold ground here, so there\'s no Territory tool on this world.</p>';
-  const terr = summary(map, p.territory || {});
+  // Unpainted ground belongs to whoever holds the planet, as on the objectives list below.
+  const effective = { ...(p.territory || {}) };
+  if (claimable(p) && faction(p.controller)) for (const t of map.tiles) effective[`${t.q},${t.r}`] ||= p.controller;
+  const terr = summary(map, effective);
   if (terr.held.length) {
     h += '<h3>Ground held</h3><div class="bar">' + terr.held.map(x => `<span style="flex:${x.count};background:${esc(fColor(x.fid))}" title="${esc(fName(x.fid))}: ${x.pct}%"></span>`).join('')
       + `<span style="flex:${map.n * map.n - terr.held.reduce((a, x) => a + x.count, 0)};background:#2a3344"></span></div>`
@@ -1458,7 +1566,8 @@ function battleForm() {
   const b = S.battleDraft;
   const s = sys(b.system);
   const planets = s ? s.planets : [];
-  const fopts = cur => D().factions.map(f => `<option value="${esc(f.id)}" ${f.id === cur ? 'selected' : ''}>${esc(f.name)}</option>`).join('');
+  const fopts = cur => D().factions.map(f => `<option value="${esc(f.id)}" ${f.id === cur ? 'selected' : ''}>${esc(f.name)}</option>`).join('')
+    + (cur && !faction(cur) && !b._new && D().battles.some(x => x.id === b.id && (x.attacker === cur || x.defender === cur)) ? `<option value="${esc(cur)}" selected>${esc(D().gone?.[cur] || cur)} (removed)</option>` : '');
   return `<form id="battle-form" class="card">
     <h3>${b._new ? 'Record battle' : 'Edit battle'}</h3>
     ${field('Title', `<input name="title" value="${esc(b.title)}" placeholder="e.g. Siege of the Dust Gate" required>`)}
@@ -1494,7 +1603,7 @@ function panelFactions() {
   let h = '<h2>Factions</h2>';
   h += D().factions.map(f => {
     const pins = D().pins.filter(p => p.faction === f.id);
-    const pinList = pins.length ? `<ul class="list small">${pins.map(p => `<li><a href="#" data-pin="${esc(p.id)}">${pinIcon(p, 14)} ${esc(p.label || ICONS[p.icon]?.label)}</a><span class="muted">${p.scope === 'sector' ? 'open space' : esc(sys(p.scope)?.name || '')}</span></li>`).join('')}</ul>` : '';
+    const pinList = pins.length ? `<ul class="list small">${pins.map(p => `<li><a href="#" data-pin="${esc(p.id)}">${pinIcon(p, 14)} ${esc(p.label || ICONS[p.icon]?.label)}</a><span class="muted">${esc(pinPlace(p))}</span></li>`).join('')}</ul>` : '';
     if (S.edit) {
       return `<div class="faction edit"><input type="color" data-target="faction:${esc(f.id)}" data-bind="color" value="${esc(f.color)}" title="Faction colour on the map"><input data-target="faction:${esc(f.id)}" data-bind="name" value="${esc(f.name)}"><button class="danger icon" data-del="faction" data-id="${esc(f.id)}" title="Remove this faction; what it held becomes unclaimed">${icon('trash', 16)}</button></div>`;
     }
@@ -1669,10 +1778,15 @@ function panelStory() {
 }
 
 function renderPanel() {
-  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
+  document.querySelectorAll('.tabs button').forEach(b => {
+    const on = b.dataset.tab === S.tab;
+    b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1;
+    if (on) $('#panel').setAttribute('aria-labelledby', b.id);
+  });
   const p = $('#panel');
   if (!D()) { p.innerHTML = ''; return; }
-  p.innerHTML = S.tab === 'battles' ? panelBattles() : S.tab === 'factions' ? panelFactions() : S.tab === 'story' ? panelStory() : panelInfo();
+  const err = S.loadError ? `<div class="loaderr" role="alert"><strong>Couldn't load the campaign.</strong> <span>${esc(S.loadError)}</span> <button data-retry>Try again</button></div>` : '';
+  p.innerHTML = err + (S.tab === 'battles' ? panelBattles() : S.tab === 'factions' ? panelFactions() : S.tab === 'story' ? panelStory() : panelInfo());
   if (S.storyOpen && !STORY_VIEW) $('#story-panel').innerHTML = panelStory();
 }
 // The journal opens as a drawer over the map in this tab; "Own window" pops it out for a second screen.
@@ -1680,7 +1794,9 @@ function toggleStory(open = !S.storyOpen) {
   S.storyOpen = open;
   $('#story-drawer').hidden = !open;
   $('#btn-story').classList.toggle('on', open);
-  if (open) renderPanel(); else $('#story-panel').innerHTML = '';
+  $('#btn-story').setAttribute('aria-expanded', String(open));
+  if (open) { renderPanel(); ($('#story-panel').querySelector('input, select, textarea, button') || $('#drawer-close')).focus(); }
+  else $('#story-panel').innerHTML = '';
 }
 
 function render() {
@@ -1727,10 +1843,11 @@ function addPin(pt) {
   const id = uid('pin');
   const scope = S.level === 'sector' ? 'sector' : S.level === 'planet' ? planetScope(S.planetId) : S.systemId;
   const extra = S.pinIcon === 'hazard' ? { hazard: S.pinHazard, radius: DEFAULT_RADIUS[scope === 'sector' ? 'sector' : 'system'], label: HAZARDS[S.pinHazard].label } : { label: '' };
-  mutate(S.pinIcon === 'hazard' ? `Add ${HAZARDS[S.pinHazard].label.toLowerCase()}` : 'Place pin', d => d.pins.push({ id, scope, x: Math.round(pt.x), y: Math.round(pt.y), icon: S.pinIcon, faction: S.pinFaction, notes: '', ...extra }));
+  mutate(S.pinIcon === 'hazard' ? `Add ${HAZARDS[S.pinHazard].label.toLowerCase()}` : 'Place pin', d => d.pins.push({ id, scope, x: Math.round(pt.x), y: Math.round(pt.y), icon: S.pinIcon, faction: faction(S.pinFaction) ? S.pinFaction : '', notes: '', ...extra }));
   select({ kind: 'pin', id }, true);
 }
 function addLane(a, b) {
+  if (a === b || !sys(a) || !sys(b)) return;
   const has = D().lanes.some(l => (l[0] === a && l[1] === b) || (l[0] === b && l[1] === a));
   if (has) { toast('Those systems are already connected. Use Delete to remove a lane.'); return; }
   mutate('Add warp lane', d => d.lanes.push([a, b]));
@@ -1811,6 +1928,10 @@ function saveBattle(form) {
   if (!b.title.trim()) { toast('Give the battle a title.'); return; }
   if (!b.winner) { toast('Choose the result first.'); return; }
   if (b.attacker === b.defender) { toast('Attacker and defender must be different factions.'); return; }
+  // A removed faction may stay on a battle it already fought, but can't be picked for anything new.
+  const prev = b._new ? null : D().battles.find(x => x.id === b.id);
+  const allowed = f => faction(f) || (prev && (prev.attacker === f || prev.defender === f));
+  if (!allowed(b.attacker) || !allowed(b.defender)) { toast('One of these factions was removed. Pick factions that are still in the campaign.'); return; }
   const rec = {
     id: b.id || uid('bt'), title: b.title.trim(), date: b.date,
     system: b.system, planet: b.planet, attacker: b.attacker, defender: b.defender, winner: b.winner,
@@ -1826,7 +1947,10 @@ function saveBattle(form) {
   mutate(`${b._new ? 'Record' : 'Edit'} battle: ${rec.title}`, d => {
     if (b.transfer && rec.winner !== 'draw') {
       const s = d.systems.find(x => x.id === rec.system);
-      const target = rec.planet ? s?.planets.find(p => p.id === rec.planet) : (s && !s.planets.length ? s : null);
+      // Same rule as the preview (controlTarget): ocean and gas worlds can't be taken, and a system
+      // changes hands by itself only when it has no claimable planets.
+      const bp = rec.planet ? s?.planets.find(p => p.id === rec.planet) : null;
+      const target = rec.planet ? (bp && claimable(bp) ? bp : null) : (s && !s.planets.some(claimable) ? s : null);
       const to = rec[rec.winner];
       if (target && (target.controller || '') !== to) {
         rec.change = { kind: rec.planet ? 'planet' : 'system', id: target.id, name: target.name, from: target.controller || '', to };
@@ -1878,7 +2002,10 @@ function newBattle(sysId = '', planetId = '') {
 function addFaction(raceId) {
   const palette = ['#3ee88b', '#e8b84a', '#d9503e', '#5aa0ff', '#b26bff', '#ff7ac6', '#40d4d4'];
   const race = raceById(raceId);
-  const id = race && !faction(race.id) ? race.id : uid('fac');
+  const used = id => faction(id) || D().gone?.[id] || D().battles.some(b => b.attacker === id || b.defender === id);
+  let id = race && !used(race.id) ? race.id : '';
+  for (let n = 2; race && !id; n++) if (!used(`${race.id}-${n}`)) id = `${race.id}-${n}`;
+  id ||= uid('fac');
   mutate(`Add faction ${race?.name || 'custom'}`, d => d.factions.push({
     id, name: race?.name || `Faction ${d.factions.length + 1}`, color: race?.color || palette[d.factions.length % palette.length], race: race?.id || '',
   }));
@@ -1901,6 +2028,7 @@ function newCampaignDialog() {
     const name = String(f.get('name') || '').trim();
     if (!name) return;
     if (S.dirty && !confirm('Your unsaved changes in this campaign will be lost. Continue?')) return;
+    if (S.dirty) { S.index = JSON.parse(S.baseIndex || '[]'); S.indexDirty = false; } // drop an earlier unsaved new campaign
     let slug = slugify(name), n = 2;
     while (S.index.some(c => c.slug === slug)) slug = `${slugify(name)}-${n++}`;
     const factions = f.get('copy') === 'on' ? JSON.parse(JSON.stringify(D().factions)) : [];
@@ -1909,7 +2037,8 @@ function newCampaignDialog() {
     S.slug = slug;
     S.data = normalize({ meta: { name, subtitle: '' }, factions });
     S.base = JSON.stringify(normalize({}));
-    S.undo = []; S.redo = []; S.changes = [`New campaign ${name}`];
+    resetHistory(); S.changes = [`New campaign ${name}`];
+    loadJournal();
     const url = new URL(location.href); url.searchParams.set('c', slug); url.hash = '';
     history.pushState(null, '', url);
     S.level = 'sector'; S.systemId = null; S.sel = null;
@@ -1922,14 +2051,26 @@ function newCampaignDialog() {
 async function setArchived(flag) {
   const e = entry();
   if (!e) return;
+  // Archiving is a save, so it would publish any other edits too: say so first.
+  const pending = S.changes.length;
+  if (S.dirty && pending && !confirm(`${flag ? 'Archiving' : 'Unarchiving'} saves the campaign, including your ${pending} unsaved change${pending === 1 ? '' : 's'}. Publish ${pending === 1 ? 'it' : 'them'} too?`)) return;
+  const before = { status: e.status, archived: e.archived, changes: S.changes.slice(), dirty: S.dirty, indexDirty: S.indexDirty };
   e.status = flag ? 'archived' : 'active';
   if (flag) e.archived = today(); else delete e.archived;
   S.indexDirty = true;
   S.changes.push(flag ? 'Archive campaign' : 'Unarchive campaign');
-  if (flag && S.edit) S.edit = false;
   S.dirty = true;
-  render();
   await save();
+  if (S.dirty) {
+    // The save failed: put the campaign back exactly as it was, still editable.
+    e.status = before.status;
+    if (before.archived) e.archived = before.archived; else delete e.archived;
+    S.changes = before.changes; S.indexDirty = before.indexDirty;
+    setDirty(before.dirty);
+    render();
+    return;
+  }
+  if (flag && S.edit) S.edit = false;
   if (flag && !S.dirty) {
     const next = S.index.filter(c => c.status !== 'archived').sort((a, b) => String(b.created).localeCompare(String(a.created)))[0];
     if (next) { await openCampaign(next.slug); toast(`Archived. Now showing ${next.name}.`); return; }
@@ -1944,7 +2085,7 @@ async function ensureAccess() {
     me = await gh.checkAccess(token, loc);
   } catch (e) {
     if (e.status === 401) { setToken(null); toast('Your login has expired. Log in again.'); loginDialog(); return false; }
-    toast(`Could not reach GitHub: ${e.message}`); return false;
+    toast(e.status ? `GitHub answered with error ${e.status}. Try again in a minute.` : "Couldn't reach GitHub. Check your connection and try again."); return false;
   }
   if (!me.canPush) { toast(`${me.login} can't edit ${loc.owner}/${loc.repo}. Ask the campaign owner to invite you as a collaborator.`); me = null; return false; }
   if (!S.dirty) {
@@ -1953,10 +2094,12 @@ async function ensureAccess() {
       await loadIndex();
       if (S.index.length) await loadCampaign(S.index.some(c => c.slug === slug) ? slug : pickSlug());
     } catch { /* keep current copy */ }
+    if (S.loadError) { render(); toast(`${S.loadError} Editing stays off until it loads.`); return false; }
   }
   return true;
 }
 async function enterEdit() {
+  if (S.loadFailed || (S.loadError && !S.index.length)) { toast(`${S.loadError || 'This campaign did not load.'} Editing stays off until it loads, so nothing gets overwritten.`); return; }
   if (archived()) { toast('This campaign is archived and read-only. Unarchive it from the menu first.'); return; }
   if (!token) return loginDialog();
   if (!(await ensureAccess())) return;
@@ -2200,10 +2343,11 @@ function endPointer(e) {
       addLog(D(), S.paintFaction ? `Ground on ${curPlanet()?.name} painted for ${fName(S.paintFaction)}` : `Ground on ${curPlanet()?.name} cleared`);
       setDirty(true); renderToolbar(); renderPanel();
     }
-    else S.undo.pop();
+    else dropSnapshot();
     return;
   }
-  if (e.type === 'pointercancel') return;
+  // m17: an interrupted drag (pointercancel) still moved the item, so it still counts as a change.
+  if (e.type === 'pointercancel' && !(d.moved && d.mode === 'move')) { if (d.snap && !d.moved) dropSnapshot(); return; }
   if (d.moved) {
     if (d.mode === 'move') {
       const { kind, id } = d.target.dataset;
@@ -2293,7 +2437,7 @@ function handleClick(t, pt) {
       case 'lane':
         if (kind !== 'system') { S.laneStart = null; renderMap(); renderToolbar(); return; }
         if (!S.laneStart) { S.laneStart = id; renderMap(); renderToolbar(); return; }
-        if (S.laneStart !== id) addLane(S.laneStart, id);
+        if (S.laneStart !== id && sys(S.laneStart) && sys(id)) addLane(S.laneStart, id);
         S.laneStart = null; renderMap(); renderToolbar();
         return;
     }
@@ -2347,6 +2491,27 @@ $('#btn-edit').addEventListener('click', () => (S.edit ? exitEdit() : enterEdit(
 $('#btn-save').addEventListener('click', () => save());
 $('#btn-discard').addEventListener('click', discardChanges);
 $('#btn-menu').addEventListener('click', menuDialog);
+// Keyboard: Enter or Space on a focused map item selects it; pressed again on a selected system or planet, it opens it.
+function keyActivate(el) {
+  const { kind, id } = el.dataset;
+  const selected = S.sel?.kind === kind && S.sel.id === id;
+  if (kind === 'system' && S.level === 'sector' && selected) return goSystem(id);
+  if (kind === 'planet' && S.level === 'system' && selected) return goPlanet(S.systemId, id);
+  select({ kind, id, sys: S.systemId });
+  requestAnimationFrame(() => svg.querySelector(`[data-kind="${kind}"][data-id="${CSS.escape(id)}"]`)?.focus());
+}
+svg.addEventListener('keydown', e => {
+  const el = e.target.closest?.('[data-kind]');
+  if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); keyActivate(el); }
+});
+// Tabs follow the usual tab-list keys: arrows move between them.
+document.querySelector('.tabs').addEventListener('keydown', e => {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+  const tabs = [...document.querySelectorAll('.tabs [data-tab]')].filter(b => b.offsetParent);
+  let i = tabs.findIndex(b => b.dataset.tab === S.tab);
+  i = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+  e.preventDefault(); S.tab = tabs[i].dataset.tab; renderPanel(); tabs[i].focus();
+});
 document.querySelector('.tabs').addEventListener('click', e => {
   const b = e.target.closest('[data-tab]');
   if (b) { S.tab = b.dataset.tab; if (document.body.dataset.sheet === 'peek') setSheet('half'); renderPanel(); }
@@ -2369,15 +2534,19 @@ $('#sheet-handle').addEventListener('click', () => {
   const cur = document.body.dataset.sheet || 'peek';
   setSheet(order[(order.indexOf(cur) + 1) % order.length]);
 });
+const safeDecode = v => { try { return decodeURIComponent(v); } catch { return ''; } };
 window.addEventListener('hashchange', () => {
-  const [hs, hp] = decodeURIComponent(location.hash.slice(1)).split('/');
+  const [hs, hp] = safeDecode(location.hash.slice(1)).split('/');
   if (hs && hp && sys(hs)?.planets.some(p => p.id === hp)) goPlanet(hs, hp);
   else if (hs && sys(hs)) goSystem(hs);
   else if (!hs && S.level !== 'sector') goSector();
 });
 window.addEventListener('popstate', () => {
-  const c = new URLSearchParams(location.search).get('c');
-  if (c && c !== S.slug && S.index.some(x => x.slug === c)) openCampaign(c, { replace: true });
+  let c = new URLSearchParams(location.search).get('c');
+  // Back to an address with no campaign in it: that's the campaign the site opens by default.
+  if (!c && S.slug) { const saved = JSON.parse(S.baseIndex || '[]'); c = (saved.find(x => x.status !== 'archived') || saved[0])?.slug || null; }
+  if (c && c !== S.slug && S.index.some(x => x.slug === c)) openCampaign(c, { replace: true, fromHistory: true });
+  else if (c !== S.slug && S.slug) { const u = new URL(location.href); u.searchParams.set('c', S.slug); history.replaceState(null, '', u); }
 });
 
 $('#import-file').addEventListener('change', async e => {
@@ -2385,7 +2554,11 @@ $('#import-file').addEventListener('change', async e => {
   e.target.value = '';
   if (!f) return;
   try {
-    const data = normalize(JSON.parse(await f.text()));
+    const raw = JSON.parse(await f.text());
+    const looksLikeCampaign = isObj(raw) && !raw.warmapsJournal && (Array.isArray(raw.systems) || Array.isArray(raw.factions));
+    if (!looksLikeCampaign) { toast('That file is not a valid campaign backup (use Menu → Download backup to make one). Nothing was changed.'); return; }
+    if (!confirm(`Replace the current map with the backup "${cleanText(raw.meta?.name) || 'Untitled'}" (${raw.systems?.length || 0} systems)? You can still Undo or Cancel changes before saving.`)) return;
+    const data = normalize(raw);
     mutate('Restore campaign from backup', () => { data.log = [...(D().log || [])]; S.data = data; addLog(S.data, 'Campaign restored from a backup file'); });
     S.level = 'sector'; S.systemId = null; S.sel = null;
     render(); fit();
@@ -2454,6 +2627,7 @@ onPanels('change', e => {
   }
   const val = el.dataset.type === 'number' ? Number(el.value) : el.value;
   const structural = key === 'controller' || key === 'color';
+  const pre = S.liveSnap; S.liveSnap = null;
   mutate(`Edit ${objName(t)}`, d => {
     const o = targetObj(d, t);
     if (!o) return;
@@ -2465,7 +2639,7 @@ onPanels('change', e => {
     o[key] = val;
     // A capital's army decides its unique layout; "Not a capital" clears both.
     if (key === 'seat') { if (val) o.capital = true; else { delete o.capital; delete o.seat; } }
-  }, { panel: structural || key === 'hazard' || key === 'icon' || key === 'mapSize' || key === 'type' || key === 'seat' });
+  }, { pre, panel: structural || key === 'hazard' || key === 'icon' || key === 'mapSize' || key === 'type' || key === 'seat' });
   if (key === 'mapSize') { S.sel = null; fit(); }
   if (key === 'type' && S.level === 'planet' && !hasGround(curPlanet())) goSystem(S.systemId);
 });
@@ -2473,7 +2647,10 @@ onPanels('input', e => {
   const el = e.target;
   if (el.type === 'range' || el.type === 'color') {
     const o = targetObj(D(), el.dataset.target);
-    if (o) { o[el.dataset.bind] = el.dataset.type === 'number' ? Number(el.value) : el.value; renderMap(); }
+    if (o) {
+      S.liveSnap ||= JSON.stringify(D()); // the state before dragging, so Undo can go back to it
+      o[el.dataset.bind] = el.dataset.type === 'number' ? Number(el.value) : el.value; renderMap();
+    }
   }
 });
 onPanels('submit', e => {
@@ -2486,6 +2663,7 @@ onPanels('click', e => {
   if (pinLink) { e.preventDefault(); const p = D().pins.find(x => x.id === pinLink.dataset.pin); if (p) goToPin(p); return; }
   const b = e.target.closest('button');
   if (!b) return;
+  if (b.dataset.retry !== undefined) { location.reload(); return; }
   if (b.dataset.jadd) {
     const blank = { objectives: { text: '', state: '' }, rivals: { faction: '', heat: '', note: '' }, hooks: { text: '', done: false } }[b.dataset.jadd];
     J()[b.dataset.jadd].push(blank); saveJournal(); renderPanel();
@@ -2529,12 +2707,16 @@ onPanels('click', e => {
     const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
     inp.onchange = async () => {
       try {
-        const data = JSON.parse(await inp.files[0].text());
-        if (!data.warmapsJournal) throw new Error('not a journal');
+        let data;
+        try { data = JSON.parse(await inp.files[0].text()); } catch { data = null; }
+        if (!isObj(data) || !data.warmapsJournal || !isObj(data.journal)) { toast('That file is not a Warmaps journal. Nothing was changed.'); return; }
+        const next = cleanJournal(data.journal);
+        const from = cleanId(data.campaign);
+        if (from && from !== S.slug && !confirm(`This journal was written for the campaign "${from}", not "${S.slug}". Load it into this campaign anyway?`)) return;
         if (Object.keys(journal.profiles).length && !confirm('Replace the journal on this device with the one from the file?')) return;
-        journal = cleanJournal(data.journal); saveJournal(); renderPanel(); renderMap();
+        journal = next; saveJournal(); renderPanel(); renderMap();
         toast('Journal loaded.');
-      } catch { toast('That file is not a Warmaps journal.'); }
+      } catch (err) { console.warn(err); toast('That journal file could not be loaded. Nothing was changed.'); }
     };
     inp.click();
     return;
@@ -2563,11 +2745,27 @@ onPanels('click', e => {
   }
 });
 
+document.addEventListener('focusin', e => { const t = e.target; if (t?.matches?.('input, textarea')) t.dataset.orig = t.value; });
 document.addEventListener('keydown', e => {
-  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
-  if (e.key === 'Escape' && S.storyOpen && !typing && !$('#dlg').open) { toggleStory(false); return; }
-  if (!S.edit || typing || $('#dlg').open) return;
+  const ae = document.activeElement;
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(ae?.tagName);
+  const textEntry = typing && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && /^(text|search|number|date|)$/.test(ae.type)));
+  if (e.key === 'Escape' && S.storyOpen && !$('#dlg').open && (!typing || $('#story-drawer').contains(ae))) { toggleStory(false); $('#btn-story').focus(); return; }
   const k = e.key.toLowerCase();
+  // Ctrl+S works from any field: the field's edit is committed first. Text fields keep their own Ctrl+Z/Y.
+  if (S.edit && typing && !$('#dlg').open && (e.ctrlKey || e.metaKey)) {
+    if (k === 's') { e.preventDefault(); ae.blur(); save(); return; }
+    // In a text field the browser's own text undo wins, unless nothing was typed there yet.
+    const untouched = !textEntry || ae.value === ae.dataset.orig;
+    if (untouched && (k === 'z' || k === 'y')) { e.preventDefault(); ae.blur(); (k === 'y' || e.shiftKey) ? redo() : undo(); return; }
+  }
+  // Escape leaves a side-panel field, so the map shortcuts work again.
+  if (S.edit && typing && k === 'escape' && !$('#dlg').open && $('#panel').contains(ae)) { ae.blur(); return; }
+  if (!S.edit && !typing && !$('#dlg').open && k === 'escape' && !S.storyOpen) {
+    if (S.level === 'planet') goSystem(S.systemId); else if (S.level === 'system') goSector(); else if (S.sel) select(null);
+    return;
+  }
+  if (!S.edit || typing || $('#dlg').open) return;
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo(); return; }
   if ((e.ctrlKey || e.metaKey) && k === 's') { e.preventDefault(); save(); return; }
@@ -2619,11 +2817,14 @@ applyTheme(store.get('warmaps.theme') || 'original');
     S.data = normalize({ meta: { name: loc.external ? `${loc.owner}'s campaigns` : 'Warmaps' } });
     S.base = JSON.stringify(S.data);
     render(); fit();
-    $('#panel').innerHTML = '<h2>No campaigns yet</h2><p class="muted">Log in, then start your first campaign.</p>';
+    if (!S.loadError) $('#panel').innerHTML = '<h2>No campaigns yet</h2><p class="muted">Log in, then start your first campaign.</p>';
+    else toast(S.loadError);
     return;
   }
   await loadCampaign(slug);
-  const hash = decodeURIComponent(location.hash.slice(1));
+  if (S.loadError) toast(S.loadError);
+  else if (S.loginExpired) toast('Your GitHub login has expired, so you are viewing as a visitor. Log in again to edit.');
+  const hash = safeDecode(location.hash.slice(1));
   const [hs, hp] = hash.split('/');
   if (hs && sys(hs)) {
     S.level = 'system'; S.systemId = hs;

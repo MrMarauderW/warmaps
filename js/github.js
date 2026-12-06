@@ -5,9 +5,15 @@ export class GhError extends Error {
   constructor(message, status) { super(message); this.status = status; }
 }
 
+const TIMEOUT_MS = 30000;
 async function req(token, method, url, body) {
-  const res = await fetch(API + url, {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+  let res;
+  try {
+  res = await fetch(API + url, {
     method,
+    signal: ctl.signal,
     cache: 'no-store',
     headers: {
       Accept: 'application/vnd.github+json',
@@ -17,6 +23,9 @@ async function req(token, method, url, body) {
     },
     body: body ? JSON.stringify(body) : undefined,
   });
+  } catch (e) {
+    throw new GhError(e.name === 'AbortError' ? 'GitHub took too long to answer' : 'Failed to fetch', 0);
+  } finally { clearTimeout(timer); }
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new GhError(json.message || res.statusText, res.status);
   return json;
@@ -38,7 +47,9 @@ const enc = p => p.split('/').map(encodeURIComponent).join('/');
 
 /** Public read (no login). Returns parsed JSON, or null if the file or branch doesn't exist. */
 export async function rawGet(d, path) {
-  const res = await fetch(`https://raw.githubusercontent.com/${d.owner}/${d.repo}/${encodeURIComponent(d.branch)}/${enc(path)}?t=${Date.now()}`, { cache: 'no-store' });
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+  const res = await fetch(`https://raw.githubusercontent.com/${d.owner}/${d.repo}/${encodeURIComponent(d.branch)}/${enc(path)}?t=${Date.now()}`, { cache: 'no-store', signal: ctl.signal }).finally(() => clearTimeout(timer));
   if (res.status === 404) return null;
   if (!res.ok) throw new GhError(res.statusText, res.status);
   return res.json();

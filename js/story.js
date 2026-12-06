@@ -62,12 +62,13 @@ export const STORY = {
 export function emptyJournal() {
   return { myFaction: '', profiles: {} };
 }
+// Journals come from files and old browsers too, so every section is forced into the shape the UI expects.
+const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 export function section(journal, theme) {
-  const p = (journal.profiles[theme] ||= {});
-  p.counters ||= {};
-  p.worlds ||= [];
-  p.objectives ||= [];
-  p.rivals ||= [];
-  p.hooks ||= [];
+  if (!isObj(journal.profiles)) journal.profiles = {};
+  if (!isObj(journal.profiles[theme])) journal.profiles[theme] = {};
+  const p = journal.profiles[theme];
+  if (!isObj(p.counters)) p.counters = {};
+  for (const k of ['worlds', 'objectives', 'rivals', 'hooks']) p[k] = Array.isArray(p[k]) ? p[k].filter(isObj) : [];
   return p;
 }

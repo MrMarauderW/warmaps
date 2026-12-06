@@ -3,7 +3,9 @@
 // that both sides changed differently are reported as conflicts (and keep "mine").
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const keyed = a => Array.isArray(a) && a.every(x => isObj(x) && x.id != null);
+const keyOf = a => (Array.isArray(a) && a.length && a.every(x => isObj(x) && x.id != null) ? 'id'
+  : Array.isArray(a) && a.length && a.every(x => isObj(x) && x.slug != null) ? 'slug' : null);
+const keyed = (a, k) => Array.isArray(a) && (a.length === 0 || keyOf(a) === k);
 
 export function merge3(base, mine, theirs, path = '', conflicts = []) {
   if (eq(mine, theirs)) return mine;
@@ -19,12 +21,12 @@ export function merge3(base, mine, theirs, path = '', conflicts = []) {
       if (!inM && !inT) continue;
       if (!inM) {                       // I deleted it (or never had it)
         if (!inB) out[k] = theirs[k];   // they added it
-        else if (!eq(b[k], theirs[k])) conflicts.push(p); // they edited what I deleted: deletion wins
+        else if (!eq(b[k], theirs[k])) conflicts.push({ path: p, kind: 'iDeleted', theirs: theirs[k] }); // they edited what I deleted: deletion wins
         continue;
       }
       if (!inT) {
         if (!inB) out[k] = mine[k];
-        else if (!eq(b[k], mine[k])) { conflicts.push(p); out[k] = mine[k]; }
+        else if (!eq(b[k], mine[k])) { conflicts.push({ path: p, kind: 'theyDeleted', mine: mine[k], base: b[k] }); out[k] = mine[k]; }
         continue;
       }
       out[k] = merge3(inB ? b[k] : undefined, mine[k], theirs[k], p, conflicts);
@@ -32,11 +34,12 @@ export function merge3(base, mine, theirs, path = '', conflicts = []) {
     return out;
   }
 
-  if (keyed(mine) && keyed(theirs)) {
-    const b = keyed(base) ? base : [];
-    const map = a => Object.fromEntries(a.map(x => [x.id, x]));
+  const K = keyOf(mine) || keyOf(theirs);
+  if (K && keyed(mine, K) && keyed(theirs, K)) {
+    const b = keyed(base, K) ? base : [];
+    const map = a => Object.fromEntries(a.map(x => [x[K], x]));
     const merged = merge3(map(b), map(mine), map(theirs), path, conflicts);
-    const order = [...mine.map(x => x.id), ...theirs.map(x => x.id).filter(id => !mine.some(m => m.id === id))];
+    const order = [...new Set([...mine.map(x => x[K]), ...theirs.map(x => x[K])])];
     return order.filter(id => id in merged).map(id => merged[id]);
   }
 
@@ -48,6 +51,6 @@ export function merge3(base, mine, theirs, path = '', conflicts = []) {
     return [...out].map(x => JSON.parse(x));
   }
 
-  conflicts.push(path || '.');
+  conflicts.push({ path: path || '.', kind: 'both', mine, theirs });
   return mine;
 }

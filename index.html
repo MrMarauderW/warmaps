@@ -25,7 +25,7 @@
     <select id="campaign" aria-label="Campaign" title="Switch campaign" hidden></select>
     <nav id="crumbs" aria-label="Map level"></nav>
     <div class="actions">
-      <button id="btn-story" title="Open or close your private story journal: objectives, rivalries, faith, plot threads. Only you see it.">Story</button>
+      <button id="btn-story" aria-expanded="false" aria-controls="story-drawer" title="Open or close your private story journal: objectives, rivalries, faith, plot threads. Only you see it.">Story</button>
       <label class="themepick"><span>Army</span><select id="theme" aria-label="Army profile"></select></label>
       <span id="dirty" hidden>Unsaved changes</span>
       <button id="btn-discard" class="danger" hidden title="Throw away all unsaved changes and go back to the last save">Cancel changes</button>
@@ -37,7 +37,7 @@
 
   <main>
     <section id="stage">
-      <svg id="map" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Campaign map"></svg>
+      <svg id="map" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" role="application" aria-label="Campaign map. Tab to a system, planet or pin and press Enter to open it; Escape goes back up a level." aria-roledescription="map"></svg>
       <div id="toolbar" hidden></div>
       <div id="palette" hidden></div>
       <div id="hint"></div>
@@ -57,16 +57,16 @@
 
     <aside id="side">
       <button id="sheet-handle" aria-label="Show more" title="Tap or swipe up for more, swipe down for less"><span></span></button>
-      <div class="tabs" role="tablist">
-        <button data-tab="info" class="on" title="Overview, standings and details of what you select">Info</button>
-        <button data-tab="battles" title="Every battle fought, newest first">Battles</button>
-        <button data-tab="factions" title="Each faction's record and where their fleets are">Factions</button>
+      <div class="tabs" role="tablist" aria-label="Side panel">
+        <button data-tab="info" class="on" role="tab" aria-selected="true" aria-controls="panel" id="tab-info" title="Overview, standings and details of what you select">Info</button>
+        <button data-tab="battles" role="tab" aria-selected="false" aria-controls="panel" id="tab-battles" tabindex="-1" title="Every battle fought, newest first">Battles</button>
+        <button data-tab="factions" role="tab" aria-selected="false" aria-controls="panel" id="tab-factions" tabindex="-1" title="Each faction's record and where their fleets are">Factions</button>
       </div>
-      <div id="panel"></div>
+      <div id="panel" role="tabpanel" aria-labelledby="tab-info" tabindex="-1"></div>
     </aside>
   </main>
 
-  <dialog id="dlg"></dialog>
+  <dialog id="dlg" aria-labelledby="dlg-title"></dialog>
   <div id="toast" role="status"></div>
   <input type="file" id="import-file" accept="application/json,.json" hidden>
 

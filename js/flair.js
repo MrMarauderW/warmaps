@@ -60,6 +60,20 @@ function necronGate(x, y, s, accent) {
       <animateTransform attributeName="transform" type="rotate" from="0" to="90" dur="8s" repeatCount="indefinite"/></g>
   </g>`;
 }
+// Imperial gate: a slow-turning brass cog ring around a flickering candle-gold glow.
+function imperiumGate(x, y, s, accent) {
+  const R = 20 * s, teeth = 12;
+  let cogs = '';
+  for (let i = 0; i < teeth; i++) {
+    const a = (i / teeth) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
+    cogs += `M${f1(c * R)} ${f1(sn * R)}L${f1(c * (R + 4 * s))} ${f1(sn * (R + 4 * s))}`;
+  }
+  return `<g transform="translate(${f1(x)} ${f1(y)})">
+    <circle r="${f1(17 * s)}" fill="#ffb44a" opacity=".14" filter="url(#glow)"><animate attributeName="opacity" values=".08;.24;.12;.3;.1;.08" dur="2.3s" repeatCount="indefinite"/></circle>
+    <g><circle r="${f1(R)}" fill="none" stroke="${accent}" stroke-width="1.4" stroke-opacity=".8"/><path d="${cogs}" stroke="${accent}" stroke-width="${f1(2.2 * s)}" stroke-linecap="butt" stroke-opacity=".8"/>
+      <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="24s" repeatCount="indefinite"/></g>
+  </g>`;
+}
 // Light running along circuit traces in the backdrop.
 function dataPulses(box, r, accent) {
   let o = '';
@@ -250,6 +264,7 @@ export function flairSVG(ctx) {
     for (const l of severed.slice(0, 3)) o += severedLine(l[0], l[1], l[2], l[3]);
     if (level === 'planet') for (const a of arcs.slice(0, 4)) o += lasVolley(a[0], a[1], a[2], a[3], r);
     for (const t of [...targets, ...front].slice(0, 4)) o += reticle(t.x, t.y, level === 'planet' ? 22 : 60, r, '#e0523a');
+    for (const g of gates) o += imperiumGate(g.x, g.y, scale, accent);
     return o + '</g>';
   }
   if (theme === 'necron') {
