@@ -898,13 +898,20 @@ function systemRing(s) {
   }
   return `<circle class="ring${faction(s.controller) ? '' : ' neutral'}" r="17" stroke="${esc(fColor(s.controller))}"/>`;
 }
+// Fleet pins use their faction's own ship when the race has one; everything else uses the shared icon.
+function pinD(p) {
+  return (p.icon === 'fleet' && raceById(faction(p.faction)?.race)?.ship) || iconD(p.icon);
+}
+function pinIcon(p, size) {
+  return `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${pinD(p)}"/></svg>`;
+}
 function pinSVG(p) {
   const c = fColor(p.faction), s = scaleFor();
   const sel = S.sel?.kind === 'pin' && S.sel.id === p.id ? ' sel' : '';
   return `<g class="pin${sel}" data-kind="pin" data-id="${esc(p.id)}" transform="translate(${p.x} ${p.y}) scale(${s})" style="color:${esc(/^#[0-9a-f]{6}$/i.test(c) ? mix(c, ...theme().chart.pinIconMix) : c)}"><title>${esc(p.label || ICONS[p.icon]?.label || 'Pin')}: ${S.edit ? TIPS.editPin : TIPS.viewPin}</title>
     <circle class="hit" r="${Math.max(20, 22 * S.k / s)}"/>
     <circle class="pinbg" r="14"${faction(p.faction) ? ` style="stroke:${esc(fColor(p.faction))}"` : ''}/>
-    <g transform="translate(-9 -9) scale(.75)" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${iconD(p.icon)}"/></g>
+    <g transform="translate(-9 -9) scale(.75)" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${pinD(p)}"/></g>
     ${p.label ? `<text class="pinlabel" y="30" style="fill:${esc(c)}">${esc(p.label)}</text>` : ''}
   </g>`;
 }
@@ -1331,7 +1338,7 @@ function panelSystem(s) {
     ? '<ul class="list">' + [...s.planets].sort((a, b) => (a.orbit || 0) - (b.orbit || 0)).map(p => `<li><a href="#" data-goto="${esc(s.id)}" data-planet="${esc(p.id)}">${esc(p.name)} <span class="muted small">${esc(p.type || '')}</span></a>${claimable(p) ? chip(p.controller) : '<span class="muted small">unclaimable</span>'}</li>`).join('') + '</ul>'
     : `<p class="muted small">No planets yet.${S.edit ? ' Open the system map and use the Planet tool.' : ''}</p>`;
   const pins = D().pins.filter(p => p.scope === s.id);
-  if (pins.length) h += `<h3>Also here</h3><ul class="list">${pins.map(p => `<li><a href="#" data-pin="${esc(p.id)}">${icon(p.icon, 15)} ${esc(p.label || ICONS[p.icon]?.label)}</a>${p.faction ? chip(p.faction) : ''}</li>`).join('')}</ul>`;
+  if (pins.length) h += `<h3>Also here</h3><ul class="list">${pins.map(p => `<li><a href="#" data-pin="${esc(p.id)}">${pinIcon(p, 15)} ${esc(p.label || ICONS[p.icon]?.label)}</a>${p.faction ? chip(p.faction) : ''}</li>`).join('')}</ul>`;
   const bs = battlesAt(s.id);
   if (bs.length) h += `<h3>Battles here (${bs.length})</h3>${[...bs].reverse().slice(0, 4).map(battleCard).join('')}`;
   if (S.edit) h += `<button class="block" data-newbattle="${esc(s.id)}" title="Log a battle fought in this system">+ Record battle here</button><button class="danger block" data-del="system" data-id="${esc(s.id)}" title="Remove this system, its planets and its lanes">Delete system</button>`;
@@ -1364,7 +1371,7 @@ function panelPin(p) {
   const locName = p.scope === 'sector' ? (near ? `In open space near ${esc(near.name)}` : 'In open space')
     : pl ? `On ${esc(pl.q.name)}, in the ${esc(pl.x.name)} system` : `In the ${esc(sys(p.scope)?.name || '?')} system`;
   const hz = p.icon === 'hazard' ? HAZARDS[hazardType(p)] : null;
-  if (!S.edit) return `<h2>${icon(p.icon, 20)} ${esc(p.label || hz?.label || ICONS[p.icon]?.label || 'Pin')}</h2><div class="row">${p.faction ? chip(p.faction) : ''}<span class="muted">${esc(hz ? `${hz.label}: ${hz.tip}` : ICONS[p.icon]?.label || '')} · ${locName}</span></div>${notes(p.notes) || '<p class="muted small">No notes.</p>'}`;
+  if (!S.edit) return `<h2>${pinIcon(p, 20)} ${esc(p.label || hz?.label || ICONS[p.icon]?.label || 'Pin')}</h2><div class="row">${p.faction ? chip(p.faction) : ''}<span class="muted">${esc(hz ? `${hz.label}: ${hz.tip}` : ICONS[p.icon]?.label || '')} · ${locName}</span></div>${notes(p.notes) || '<p class="muted small">No notes.</p>'}`;
   return `<h2>Pin</h2><p class="muted small">${locName}</p>${field('Label', inp(t, 'label', p.label))}${field('Faction', sel(t, 'faction', factionOptions(p.faction, 'No faction')))}`
     + field('Icon', sel(t, 'icon', PIN_ICONS.map(n => `<option value="${n}" ${n === p.icon ? 'selected' : ''}>${ICONS[n].label}</option>`).join('')))
     + (hz ? field('Hazard', `<select data-target="${t}" data-bind="hazard" title="What kind of hazard this is">${Object.entries(HAZARDS).map(([k, v]) => `<option value="${k}" ${k === hazardType(p) ? 'selected' : ''}>${v.label}</option>`).join('')}</select>`)
@@ -1406,7 +1413,7 @@ function panelPlanetMap(p) {
   const feats = [...sm.features, ...(sm.rivers ? [{ name: 'Rivers', count: sm.rivers }] : [])];
   h += `<h3>Points of interest</h3>${feats.length ? `<ul class="legend">${feats.map(f => `<li>${f.key ? `<svg width="16" height="16"><use href="#f-${f.key}"/></svg>` : '<span class="sw-mini" style="background:#4a8fd6"></span>'}${esc(f.name)}<span class="muted">${f.count}</span></li>`).join('')}</ul>` : '<p class="muted small">Nothing notable on this world.</p>'}`;
   const pins = D().pins.filter(x => x.scope === planetScope(p.id));
-  if (pins.length) h += `<h3>Also here</h3><ul class="list">${pins.map(x => `<li><a href="#" data-pin="${esc(x.id)}">${icon(x.icon, 15)} ${esc(x.label || ICONS[x.icon]?.label)}</a>${x.faction ? chip(x.faction) : ''}</li>`).join('')}</ul>`;
+  if (pins.length) h += `<h3>Also here</h3><ul class="list">${pins.map(x => `<li><a href="#" data-pin="${esc(x.id)}">${pinIcon(x, 15)} ${esc(x.label || ICONS[x.icon]?.label)}</a>${x.faction ? chip(x.faction) : ''}</li>`).join('')}</ul>`;
   const bs = battlesAt(s.id, p.id);
   if (bs.length) h += `<h3>Battles here (${bs.length})</h3>${[...bs].reverse().map(battleCard).join('')}`;
   if (S.edit) h += `<button class="block" data-newbattle="${esc(s.id)}" data-planet="${esc(p.id)}" title="Log a battle fought on this planet">+ Record battle here</button>`;
@@ -1487,7 +1494,7 @@ function panelFactions() {
   let h = '<h2>Factions</h2>';
   h += D().factions.map(f => {
     const pins = D().pins.filter(p => p.faction === f.id);
-    const pinList = pins.length ? `<ul class="list small">${pins.map(p => `<li><a href="#" data-pin="${esc(p.id)}">${icon(p.icon, 14)} ${esc(p.label || ICONS[p.icon]?.label)}</a><span class="muted">${p.scope === 'sector' ? 'open space' : esc(sys(p.scope)?.name || '')}</span></li>`).join('')}</ul>` : '';
+    const pinList = pins.length ? `<ul class="list small">${pins.map(p => `<li><a href="#" data-pin="${esc(p.id)}">${pinIcon(p, 14)} ${esc(p.label || ICONS[p.icon]?.label)}</a><span class="muted">${p.scope === 'sector' ? 'open space' : esc(sys(p.scope)?.name || '')}</span></li>`).join('')}</ul>` : '';
     if (S.edit) {
       return `<div class="faction edit"><input type="color" data-target="faction:${esc(f.id)}" data-bind="color" value="${esc(f.color)}" title="Faction colour on the map"><input data-target="faction:${esc(f.id)}" data-bind="name" value="${esc(f.name)}"><button class="danger icon" data-del="faction" data-id="${esc(f.id)}" title="Remove this faction; what it held becomes unclaimed">${icon('trash', 16)}</button></div>`;
     }
