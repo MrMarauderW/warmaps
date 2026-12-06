@@ -2,450 +2,391 @@
   "version": 2,
   "meta": {
     "name": "Test",
-    "subtitle": "Sample data: replace with your own",
+    "subtitle": "",
     "turn": 5
   },
   "factions": [
     {
-      "id": "necrons",
-      "name": "Necrons",
-      "color": "#3ee88b"
-    },
-    {
       "id": "imperium",
       "name": "Imperium",
-      "color": "#e8b84a"
+      "color": "#e8b84a",
+      "race": "imperium"
     },
     {
-      "id": "orks",
-      "name": "Orks",
-      "color": "#d9503e"
+      "id": "necrons",
+      "name": "Necrons",
+      "color": "#3ee88b",
+      "race": "necrons"
+    },
+    {
+      "id": "drukhari",
+      "name": "Drukhari",
+      "color": "#9a5cff",
+      "race": "drukhari"
     }
   ],
   "systems": [
     {
-      "id": "kheret",
-      "name": "Kheret",
-      "x": 330,
-      "y": 300,
-      "star": "#9ecbff",
-      "controller": "necrons",
-      "notes": "Crownworld of the dynasty. The tomb complexes woke first here.",
+      "x": 661,
+      "y": 317,
+      "name": "Zethana",
+      "id": "zethana-zm4",
+      "star": "#ffd27a",
+      "controller": "drukhari",
+      "notes": "",
       "planets": [
         {
-          "id": "kheret-1",
-          "name": "Kheret Prime",
+          "id": "zethana-zm4-1",
+          "name": "Baleth",
+          "type": "volcanic",
+          "orbit": 1,
+          "angle": -172,
+          "size": 11,
+          "mapSize": "tiny",
+          "controller": "drukhari",
+          "notes": ""
+        },
+        {
+          "id": "zethana-zm4-2",
+          "name": "Zethana II",
+          "type": "desert",
+          "orbit": 2,
+          "angle": 36,
+          "size": 13,
+          "mapSize": "small",
+          "controller": "drukhari",
+          "notes": ""
+        },
+        {
+          "id": "zethana-zm4-3",
+          "name": "Veseum",
+          "type": "temperate",
+          "orbit": 3,
+          "angle": 1,
+          "size": 18,
+          "mapSize": "major",
+          "controller": "drukhari",
+          "notes": "Capital world.",
+          "capital": true,
+          "seat": "drukhari"
+        },
+        {
+          "id": "zethana-zm4-4",
+          "name": "Zethana IV",
+          "type": "temperate",
+          "orbit": 4,
+          "angle": 106,
+          "size": 12,
+          "mapSize": "small",
+          "controller": "drukhari",
+          "notes": ""
+        }
+      ]
+    },
+    {
+      "x": 839,
+      "y": 169,
+      "name": "Arormor",
+      "id": "arormor-8i0",
+      "star": "#ff8a6b",
+      "controller": "necrons",
+      "notes": "",
+      "planets": [
+        {
+          "id": "arormor-8i0-1",
+          "name": "Arormor I",
+          "type": "volcanic",
+          "orbit": 1,
+          "angle": -63,
+          "size": 15,
+          "mapSize": "small",
+          "controller": "necrons",
+          "notes": ""
+        },
+        {
+          "id": "arormor-8i0-2",
+          "name": "Zethoon",
           "type": "tomb",
           "orbit": 2,
-          "angle": -30,
-          "size": 20,
+          "angle": -129,
+          "size": 18,
+          "mapSize": "major",
           "controller": "necrons",
-          "notes": "Throne world."
+          "notes": "Capital world.",
+          "capital": true,
+          "seat": "necrons"
         },
         {
-          "id": "kheret-2",
-          "name": "Ashen Veil",
-          "type": "dead",
+          "id": "arormor-8i0-3",
+          "name": "Arormor III",
+          "type": "jungle",
           "orbit": 3,
-          "angle": 140,
+          "angle": 36,
           "size": 12,
+          "mapSize": "small",
           "controller": "necrons",
-          "notes": ""
-        },
-        {
-          "id": "kheret-3",
-          "name": "Saphrax",
-          "type": "gas",
-          "orbit": 5,
-          "angle": 60,
-          "size": 26,
-          "controller": "",
           "notes": ""
         }
       ]
     },
     {
-      "id": "vossan",
-      "name": "Vossan Reach",
-      "x": 620,
-      "y": 180,
-      "star": "#ffd27a",
-      "controller": "necrons",
+      "x": 259,
+      "y": 378,
+      "name": "Qorenant",
+      "id": "qorenant-3cg",
+      "star": "#9ecbff",
+      "controller": "imperium",
       "notes": "",
       "planets": [
         {
-          "id": "vossan-1",
-          "name": "Vossan I",
-          "type": "desert",
+          "id": "qorenant-3cg-1",
+          "name": "Qorenant I",
+          "type": "dead",
           "orbit": 1,
-          "angle": 200,
-          "size": 12,
-          "controller": "necrons",
-          "notes": ""
-        },
-        {
-          "id": "vossan-2",
-          "name": "Ilmaren",
-          "type": "ice",
-          "orbit": 3,
-          "angle": 20,
+          "angle": -52,
           "size": 15,
-          "controller": "necrons",
-          "notes": ""
-        }
-      ]
-    },
-    {
-      "id": "tarsis",
-      "name": "Tarsis Gate",
-      "x": 560,
-      "y": 520,
-      "star": "#ffb36b",
-      "controller": "",
-      "notes": "Contested chokepoint between the tomb worlds and the Imperial line.",
-      "planets": [
-        {
-          "id": "tarsis-1",
-          "name": "Tarsis Minor",
-          "type": "volcanic",
-          "orbit": 1,
-          "angle": 90,
-          "size": 11,
-          "controller": "necrons",
+          "mapSize": "tiny",
+          "controller": "imperium",
           "notes": ""
         },
         {
-          "id": "tarsis-2",
-          "name": "Tarsis Hive",
+          "id": "qorenant-3cg-2",
+          "name": "Praorrath",
           "type": "hive",
           "orbit": 2,
-          "angle": -60,
+          "angle": -105,
           "size": 18,
+          "mapSize": "major",
           "controller": "imperium",
-          "notes": "Hive city of 3 billion."
+          "notes": "Capital world.",
+          "capital": true,
+          "seat": "imperium"
         },
         {
-          "id": "tarsis-3",
-          "name": "Gorr's Rock",
-          "type": "dead",
-          "orbit": 4,
-          "angle": 170,
-          "size": 10,
-          "controller": "orks",
-          "notes": ""
-        }
-      ]
-    },
-    {
-      "id": "aurel",
-      "name": "Aurel",
-      "x": 900,
-      "y": 420,
-      "star": "#fff1c9",
-      "controller": "imperium",
-      "notes": "Imperial sector capital.",
-      "planets": [
-        {
-          "id": "aurel-1",
-          "name": "Aurel Secundus",
-          "type": "temperate",
-          "orbit": 2,
-          "angle": 30,
-          "size": 17,
-          "controller": "imperium",
-          "notes": ""
-        },
-        {
-          "id": "aurel-2",
-          "name": "Fortis",
-          "type": "ocean",
+          "id": "qorenant-3cg-3",
+          "name": "Nyxiys",
+          "type": "hive",
           "orbit": 3,
-          "angle": -120,
-          "size": 15,
-          "controller": "imperium",
-          "notes": ""
-        },
-        {
-          "id": "aurel-3",
-          "name": "Gilt Moon",
-          "type": "ice",
-          "orbit": 4,
-          "angle": 110,
-          "size": 9,
+          "angle": 178,
+          "size": 13,
+          "mapSize": "tiny",
           "controller": "imperium",
           "notes": ""
         }
       ]
     },
     {
-      "id": "merrow",
-      "name": "Merrow",
-      "x": 1160,
-      "y": 250,
+      "x": 426,
+      "y": 345,
+      "name": "Zethoant",
+      "id": "zethoant-bur",
       "star": "#ffd27a",
-      "controller": "imperium",
+      "controller": "",
       "notes": "",
       "planets": [
         {
-          "id": "merrow-1",
-          "name": "Merrow Agri",
-          "type": "jungle",
-          "orbit": 2,
-          "angle": 0,
-          "size": 16,
-          "controller": "imperium",
+          "id": "zethoant-bur-1",
+          "name": "Zethoant I",
+          "type": "dead",
+          "orbit": 1,
+          "angle": -149,
+          "size": 10,
+          "mapSize": "tiny",
+          "controller": "drukhari",
           "notes": ""
-        }
-      ]
-    },
-    {
-      "id": "cassia",
-      "name": "Cassia Drift",
-      "x": 1000,
-      "y": 720,
-      "star": "#ff8a6b",
-      "controller": "imperium",
-      "notes": "",
-      "planets": [
+        },
         {
-          "id": "cassia-1",
-          "name": "Cassia",
-          "type": "desert",
+          "id": "zethoant-bur-2",
+          "name": "Zethoant II",
+          "type": "dead",
           "orbit": 2,
-          "angle": 45,
-          "size": 14,
+          "angle": -140,
+          "size": 13,
+          "mapSize": "tiny",
           "controller": "imperium",
           "notes": ""
         },
         {
-          "id": "cassia-2",
-          "name": "Drift Station",
-          "type": "dead",
+          "id": "zethoant-bur-3",
+          "name": "Zethoant III",
+          "type": "hive",
           "orbit": 3,
-          "angle": -150,
-          "size": 8,
+          "angle": 164,
+          "size": 11,
+          "mapSize": "tiny",
+          "controller": "drukhari",
+          "notes": ""
+        },
+        {
+          "id": "zethoant-bur-4",
+          "name": "Armor",
+          "type": "gas",
+          "orbit": 5,
+          "angle": 71,
+          "size": 29,
           "controller": "",
           "notes": ""
         }
       ]
     },
     {
-      "id": "grukk",
-      "name": "Grukk's Maw",
-      "x": 1320,
-      "y": 620,
-      "star": "#ff8a6b",
-      "controller": "orks",
-      "notes": "Ork Waaagh! staging ground.",
+      "x": 120,
+      "y": 378,
+      "name": "Arular",
+      "id": "arular-ule",
+      "star": "#fff1c9",
+      "controller": "imperium",
+      "notes": "",
       "planets": [
         {
-          "id": "grukk-1",
-          "name": "Da Big Scrap",
+          "id": "arular-ule-1",
+          "name": "Arular I",
           "type": "volcanic",
-          "orbit": 2,
-          "angle": 80,
-          "size": 19,
-          "controller": "orks",
+          "orbit": 1,
+          "angle": -1,
+          "size": 13,
+          "mapSize": "small",
+          "controller": "imperium",
           "notes": ""
         },
         {
-          "id": "grukk-2",
-          "name": "Teef",
-          "type": "desert",
+          "id": "arular-ule-2",
+          "name": "Arular II",
+          "type": "temperate",
           "orbit": 3,
-          "angle": -40,
-          "size": 11,
-          "controller": "orks",
-          "notes": ""
-        }
-      ]
-    },
-    {
-      "id": "skorn",
-      "name": "Skorn",
-      "x": 1430,
-      "y": 360,
-      "star": "#ffb36b",
-      "controller": "orks",
-      "notes": "1",
-      "planets": [
-        {
-          "id": "skorn-1",
-          "name": "Skorn",
-          "type": "dead",
-          "orbit": 2,
-          "angle": 10,
+          "angle": 131,
           "size": 15,
-          "controller": "orks",
+          "mapSize": "tiny",
+          "controller": "imperium",
+          "notes": ""
+        },
+        {
+          "id": "arular-ule-3",
+          "name": "Mororis",
+          "type": "ocean",
+          "orbit": 4,
+          "angle": 98,
+          "size": 12,
+          "mapSize": "tiny",
+          "controller": "",
           "notes": ""
         }
       ]
-    },
-    {
-      "id": "null",
-      "name": "The Null Expanse",
-      "x": 280,
-      "y": 720,
-      "star": "#9ecbff",
-      "controller": "",
-      "notes": "Uncharted. Strange readings.",
-      "planets": []
     }
   ],
   "lanes": [
     [
-      "kheret",
-      "vossan"
+      "zethana-zm4",
+      "arormor-8i0"
     ],
     [
-      "kheret",
-      "tarsis"
+      "zethana-zm4",
+      "zethoant-bur"
     ],
     [
-      "vossan",
-      "tarsis"
+      "zethoant-bur",
+      "qorenant-3cg"
     ],
     [
-      "kheret",
-      "null"
-    ],
-    [
-      "tarsis",
-      "aurel"
-    ],
-    [
-      "vossan",
-      "aurel"
-    ],
-    [
-      "aurel",
-      "merrow"
-    ],
-    [
-      "aurel",
-      "cassia"
-    ],
-    [
-      "cassia",
-      "grukk"
-    ],
-    [
-      "merrow",
-      "skorn"
-    ],
-    [
-      "grukk",
-      "skorn"
-    ],
-    [
-      "null",
-      "cassia"
+      "qorenant-3cg",
+      "arular-ule"
     ]
   ],
   "pins": [
     {
-      "id": "pin-1",
+      "id": "pin-imperium-fleet",
       "scope": "sector",
-      "x": 740,
-      "y": 470,
+      "x": 341,
+      "y": 313,
+      "icon": "fleet",
+      "faction": "imperium",
+      "label": "Imperium fleet",
+      "notes": ""
+    },
+    {
+      "id": "pin-necrons-fleet",
+      "scope": "sector",
+      "x": 940,
+      "y": 197,
       "icon": "fleet",
       "faction": "necrons",
-      "label": "Harvest Fleet",
-      "notes": "Moving on Aurel."
-    },
-    {
-      "id": "pin-2",
-      "scope": "sector",
-      "x": 300,
-      "y": 840,
-      "icon": "hazard",
-      "faction": "",
-      "label": "Warp storm",
+      "label": "Necrons fleet",
       "notes": ""
     },
     {
-      "id": "pin-3",
+      "id": "pin-necrons-gate",
       "scope": "sector",
-      "x": 1240,
-      "y": 470,
-      "icon": "fleet",
-      "faction": "orks",
-      "label": "Kill Kroozer",
-      "notes": ""
-    },
-    {
-      "id": "pin-4",
-      "scope": "tarsis",
-      "x": -60,
-      "y": -260,
-      "icon": "objective",
-      "faction": "",
-      "label": "Relay array",
-      "notes": "Holding it grants +1 CP next turn."
-    },
-    {
-      "id": "pin-5",
-      "scope": "kheret",
-      "x": 250,
-      "y": -200,
+      "x": 733,
+      "y": 140,
       "icon": "portal",
       "faction": "necrons",
-      "label": "Dolmen Gate",
+      "label": "Dolmen gate",
+      "notes": ""
+    },
+    {
+      "id": "pin-drukhari-fleet",
+      "scope": "sector",
+      "x": 757,
+      "y": 360,
+      "icon": "fleet",
+      "faction": "drukhari",
+      "label": "Drukhari fleet",
+      "notes": ""
+    },
+    {
+      "id": "pin-drukhari-gate",
+      "scope": "sector",
+      "x": 561,
+      "y": 272,
+      "icon": "portal",
+      "faction": "drukhari",
+      "label": "Webway gate",
+      "notes": ""
+    },
+    {
+      "id": "pin-hazard-0",
+      "scope": "sector",
+      "x": 118,
+      "y": 210,
+      "icon": "hazard",
+      "hazard": "rift",
+      "radius": 114,
+      "faction": "",
+      "label": "Gravity rift",
+      "notes": ""
+    },
+    {
+      "id": "pin-hazard-1",
+      "scope": "sector",
+      "x": 607,
+      "y": 472,
+      "icon": "hazard",
+      "hazard": "ion",
+      "radius": 100,
+      "faction": "",
+      "label": "Ion storm",
+      "notes": ""
+    },
+    {
+      "id": "pin-hazard-2",
+      "scope": "sector",
+      "x": 284,
+      "y": 116,
+      "icon": "hazard",
+      "hazard": "rift",
+      "radius": 110,
+      "faction": "",
+      "label": "Gravity rift",
       "notes": ""
     }
   ],
-  "battles": [
+  "battles": [],
+  "log": [
     {
-      "id": "bt-1",
-      "title": "Awakening at Ilmaren",
-      "turn": 1,
-      "date": "2026-10-10",
-      "system": "vossan",
-      "planet": "vossan-2",
-      "attacker": "necrons",
-      "defender": "imperium",
-      "winner": "attacker",
-      "notes": "Mining outpost overrun.",
-      "players": ""
-    },
-    {
-      "id": "bt-2",
-      "title": "Dust Gate Skirmish",
-      "turn": 2,
-      "date": "2026-10-24",
-      "system": "tarsis",
-      "planet": "tarsis-1",
-      "attacker": "necrons",
-      "defender": "orks",
-      "winner": "attacker",
-      "notes": "",
-      "players": ""
-    },
-    {
-      "id": "bt-3",
-      "title": "Siege of Tarsis Hive",
-      "turn": 3,
-      "date": "2026-11-14",
-      "system": "tarsis",
-      "planet": "tarsis-2",
-      "attacker": "necrons",
-      "defender": "imperium",
-      "winner": "defender",
-      "notes": "The hive held. Barely.",
-      "players": ""
-    },
-    {
-      "id": "bt-4",
-      "title": "Scrap at Cassia",
-      "turn": 3,
-      "date": "2026-11-21",
-      "system": "cassia",
-      "planet": "cassia-1",
-      "attacker": "orks",
-      "defender": "imperium",
-      "winner": "draw",
-      "notes": "",
-      "players": ""
+      "at": "2026-12-06T07:23:53.046Z",
+      "by": "MrMarauderW",
+      "text": "Campaign randomized (Short, Corridor): 5 systems, Imperium, Necrons, Drukhari"
     }
-  ]
+  ],
+  "gone": {}
 }
