@@ -1,6 +1,6 @@
 // Start-up and wiring: buttons, tabs, keyboard shortcuts, address bar, army theme, then load the campaign.
 import { THEMES, themeIds, themeId, setTheme } from './themes.js';
-import { $, clamp, esc, safeDecode, store } from './util.js';
+import { $, clamp, esc, onMotionChange, safeDecode, store } from './util.js';
 import { hasGround } from './rules.js';
 import { D, loc, planetIn, S, STORY_VIEW, sys } from './state.js';
 import { normalize } from './data.js';
@@ -187,6 +187,9 @@ $('#drawer-close').addEventListener('click', () => toggleStory(false));
 $('#drawer-pop').addEventListener('click', () => { toggleStory(false); openStory(); });
 $('#theme').addEventListener('change', e => applyTheme(e.target.value, { announce: true }));
 applyTheme(store.get('warmaps.theme') || 'original');
+
+// Redraw when the visitor switches reduced motion on or off, so animations stop or start straight away.
+onMotionChange(() => render());
 
 /* ---------- start ---------- */
 (async function init() {

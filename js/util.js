@@ -35,7 +35,12 @@ export const cleanColor = (v, fallback) => (/^#[0-9a-f]{3,8}$/i.test(String(v ??
 export const cleanNum = (v, fallback) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : fallback);
 export const cleanText = v => (v == null ? '' : typeof v === 'string' ? v : String(v));
 export const oneOf = (v, allowed, fallback) => (allowed.includes(v) ? v : fallback);
-export const MOTION = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Animations are on unless the visitor asked their system for reduced motion. Follows the setting if it changes while the page is open.
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+export let MOTION = !reduceMotion.matches;
+export function onMotionChange(fn) {
+  reduceMotion.addEventListener('change', e => { MOTION = !e.matches; fn(); });
+}
 export const isPhone = () => matchMedia('(max-width: 860px)').matches;
 
 // "12,7" → [12, 7]
