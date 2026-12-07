@@ -6,6 +6,8 @@ An interactive map for tracking tabletop wargame campaigns: the sector and its s
 
 Anyone with the link can view. The campaign is run by a GM (game master), who records battles and keeps the map up to date. Players just open the link.
 
+**New player?** Read the short [player quick start](PLAYERS.md) instead of this whole page.
+
 ## What's on the map
 
 - **Sector map:** star systems glow in the colour of the faction that holds them. A system belongs to a faction once it holds every planet in it. Gas giants and ocean worlds have no ground to hold, so they can't be claimed and don't count. A ring split into several colours means the system is contested (its planets are held by different factions).
