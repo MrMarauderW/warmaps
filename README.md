@@ -24,6 +24,7 @@ Anyone with the link can view. The campaign is run by a GM (game master), who re
 - **Info tab:** the latest battles (tagged *New* if they were recorded since your last visit) and what changed hands, territory, each faction's record, and **Recent changes**: who changed what, including owner changes made by hand, edited and deleted battles.
 - **Battles tab:** every battle with attacker, defender, result, points played, players and what changed hands. Battles are labelled by size from their points: Skirmish (500), Battle (1000), Decisive (1500) and Invasion (2000 or more).
 - **Factions tab:** each faction's record, plus where their fleets and other pins are. Tap one to jump to it.
+- **Timeline:** press *Timeline* in the top bar for the campaign's story in order: every battle from first to last, the events the GM marked, and the ending once the campaign is over. Each entry has an Imperial date (year fraction, year, millennium, e.g. *523.021.M42*). The latest entry is marked *Now* and the drawer opens on it; click a place to see it on the map. Everyone sees the same timeline.
 - **Story:** press *Story* in the top bar to slide a private journal over the map (Esc or × closes it). *Own window* pops it out, handy on a second screen during a game. It holds objectives, rivalries (with your record against each rival worked out from the battle log), plot threads, and a tracker that fits your army: *Tomb worlds* awakening for Necron, *Raid targets* and captives for Drukhari, *Worlds under protection* and *Faith in the Emperor* for Imperium. Faith rises with victories and falls with defeats, weighted by the points played. When your faction fights a battle, the journal offers a one-click catch-up under *Since your last entry*, such as *+1 Legions awakened* and waking a tomb world a step after a win there, or captives and a new raid target after a Drukhari raid. Necron tomb worlds are picked by hand, can lie under any faction's flag, and only go dormant or desecrated when you set it yourself. The journal is kept only in your browser, for that campaign, and never shared. Use *Download journal* to back it up.
 - **Several campaigns:** switch between them with the picker at the top. Archived campaigns stay viewable but can't be changed.
 
@@ -55,6 +56,13 @@ Editing is for the GM.
 
 1. **Battles → Record battle.** Enter the points played. Pick the location first. The defender is filled in with whoever holds it. Choose the result, and the form shows exactly what will change hands, for example *Tarsis Hive: Imperium → Necrons*. Set *Ground* to *Nothing changes hands* for a raid. It starts that way when Drukhari attack. A battle in space doesn't take planets; record the planet to change who holds it. Tick *Then paint the captured ground* to jump straight to the planet map with the winner's colour ready (**Fill area** paints a whole region in one click).
 2. Press **Save**. Viewers see the update within about 5 minutes.
+
+### The timeline
+
+- Each new battle gets an **Imperial date** a little after the latest one. Change it in the battle form, or press **Roll** for another.
+- To put an event on the timeline, select its pin and tick **Show on the timeline**, or use **+ Add a pin to the timeline** in the Timeline drawer. Set its Imperial date there.
+- Battles recorded before the timeline existed have no date. **Date the undated battles** in the drawer gives them dates in the order they were played.
+- **End the campaign here** adds the ending at the bottom of the timeline, with a title and the aftermath. **Reopen the campaign** removes it.
 
 Changed your mind? **Cancel changes** throws away everything since the last save. Hover over any button or map item to see what it does.
 

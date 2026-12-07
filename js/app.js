@@ -9,7 +9,7 @@ import { castData, chan, journalKey, loadJournal, openStory } from './journal.js
 import { applyVB, fit, onZoomRedraw, setSheet, zoom } from './view.js';
 import { renderMap } from './render-map.js';
 import { renderToolbar, renderTop, TOOLS } from './render-bars.js';
-import { renderPanel, toggleStory } from './render-panel.js';
+import { renderPanel, toggleStory, toggleTimeline } from './render-panel.js';
 import { render } from './render.js';
 import { goPlanet, goSector, goSystem, select } from './nav.js';
 import { deleteItem, redo, undo } from './edit.js';
@@ -153,6 +153,7 @@ document.addEventListener('keydown', e => {
   const ae = document.activeElement;
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(ae?.tagName);
   const textEntry = typing && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && /^(text|search|number|date|)$/.test(ae.type)));
+  if (e.key === 'Escape' && S.timelineOpen && !$('#dlg').open && (!typing || $('#timeline-drawer').contains(ae))) { toggleTimeline(false); $('#btn-timeline').focus(); return; }
   if (e.key === 'Escape' && S.storyOpen && !$('#dlg').open && (!typing || $('#story-drawer').contains(ae))) { toggleStory(false); $('#btn-story').focus(); return; }
   const k = e.key.toLowerCase();
   // Ctrl+S works from any field: the field's edit is committed first. Text fields keep their own Ctrl+Z/Y.
@@ -164,7 +165,7 @@ document.addEventListener('keydown', e => {
   }
   // Escape leaves a side-panel field, so the map shortcuts work again.
   if (S.edit && typing && k === 'escape' && !$('#dlg').open && $('#panel').contains(ae)) { ae.blur(); return; }
-  if (!S.edit && !typing && !$('#dlg').open && k === 'escape' && !S.storyOpen) {
+  if (!S.edit && !typing && !$('#dlg').open && k === 'escape' && !S.storyOpen && !S.timelineOpen) {
     if (S.level === 'planet') goSystem(S.systemId); else if (S.level === 'system') goSector(); else if (S.sel) select(null);
     return;
   }
@@ -184,6 +185,8 @@ window.addEventListener('resize', applyVB);
 /* ---------- story drawer and army choice ---------- */
 $('#btn-story').addEventListener('click', () => toggleStory());
 $('#drawer-close').addEventListener('click', () => toggleStory(false));
+$('#btn-timeline').addEventListener('click', () => toggleTimeline());
+$('#timeline-close').addEventListener('click', () => toggleTimeline(false));
 $('#drawer-pop').addEventListener('click', () => { toggleStory(false); openStory(); });
 $('#theme').addEventListener('change', e => applyTheme(e.target.value, { announce: true }));
 applyTheme(store.get('warmaps.theme') || 'original');

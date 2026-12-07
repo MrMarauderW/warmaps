@@ -9,6 +9,7 @@ import { battlesAt, curPlanet, curSys, D, faction, fColor, fName, pinPlace, plan
 import { holders, isContested, planetMap, stats } from './data.js';
 import { area, chip, factionOptions, factionOpts, field, hazardOptions, inp, logDate, logItems, notes, pinIcon, sel, where } from './ui.js';
 import { panelStory } from './render-story.js';
+import { panelTimeline } from './render-timeline.js';
 
 // One battle in a list: result, who fought, what changed hands, where and when.
 function battleCard(b) {
@@ -21,7 +22,7 @@ function battleCard(b) {
     <header><h4>${S.fresh.has(b.id) ? '<span class="new" title="Recorded since your last visit">New</span>' : ''}${esc(b.title || 'Untitled battle')}</h4>${result}</header>
     <div class="vs">${chip(b.attacker)}<span>vs</span>${chip(b.defender)}</div>
     ${change}
-    <div class="meta">${b.points || b.size ? `${battleSize(battlePoints(b)).label} (${battlePoints(b)} pts) · ` : ''}${b.date ? `${esc(b.date)} · ` : ''}${s ? `<a href="#" data-goto="${esc(b.system)}" data-planet="${esc(b.planet || '')}">${where(b.system, b.planet)}</a>` : where(b.system, b.planet)}${b.players ? ` · ${esc(b.players)}` : ''}${b.recordedBy ? ` · recorded by ${esc(b.recordedBy)}` : ''}${b.editedBy ? ` · edited by ${esc(b.editedBy)}` : ''}</div>
+    <div class="meta">${b.era ? `<span class="era" title="Imperial date">${esc(b.era)}</span> · ` : ''}${b.points || b.size ? `${battleSize(battlePoints(b)).label} (${battlePoints(b)} pts) · ` : ''}${b.date ? `${esc(b.date)} · ` : ''}${s ? `<a href="#" data-goto="${esc(b.system)}" data-planet="${esc(b.planet || '')}">${where(b.system, b.planet)}</a>` : where(b.system, b.planet)}${b.players ? ` · ${esc(b.players)}` : ''}${b.recordedBy ? ` · recorded by ${esc(b.recordedBy)}` : ''}${b.editedBy ? ` · edited by ${esc(b.editedBy)}` : ''}</div>
     ${notes(b.notes)}
     ${S.edit ? `<div class="row"><button data-battle-edit="${esc(b.id)}" title="Change this battle's details">Edit</button><button class="danger" data-battle-del="${esc(b.id)}" title="Remove this battle from the log (owners stay as they are)">Delete</button></div>` : ''}
   </article>`;
@@ -146,12 +147,14 @@ function panelPin(p) {
   const locName = p.scope === 'sector' ? (near ? `In open space near ${esc(near.name)}` : 'In open space')
     : pl ? `On ${esc(pl.q.name)}, in the ${esc(pl.x.name)} system` : `In the ${esc(sys(p.scope)?.name || '?')} system`;
   const hz = p.icon === 'hazard' ? HAZARDS[hazardType(p)] : null;
-  if (!S.edit) return `<h2>${pinIcon(p, 20)} ${esc(p.label || hz?.label || ICONS[p.icon]?.label || 'Pin')}</h2><div class="row">${p.faction ? chip(p.faction) : ''}<span class="muted">${esc(hz ? `${hz.label}: ${hz.tip}` : ICONS[p.icon]?.label || '')} · ${locName}</span></div>${notes(p.notes) || '<p class="muted small">No notes.</p>'}`;
+  if (!S.edit) return `<h2>${pinIcon(p, 20)} ${esc(p.label || hz?.label || ICONS[p.icon]?.label || 'Pin')}</h2><div class="row">${p.faction ? chip(p.faction) : ''}<span class="muted">${esc(hz ? `${hz.label}: ${hz.tip}` : ICONS[p.icon]?.label || '')} · ${locName}</span></div>${p.timeline && p.era ? `<p class="small"><span class="era">${esc(p.era)}</span> <a href="#" data-timeline-open>on the timeline</a></p>` : ''}${notes(p.notes) || '<p class="muted small">No notes.</p>'}`;
   return `<h2>Pin</h2><p class="muted small">${locName}</p>${field('Label', inp(t, 'label', p.label))}${field('Faction', sel(t, 'faction', factionOptions(p.faction, 'No faction')))}`
     + field('Icon', sel(t, 'icon', PIN_ICONS.map(n => `<option value="${n}" ${n === p.icon ? 'selected' : ''}>${ICONS[n].label}</option>`).join('')))
     + (hz ? field('Hazard', `<select data-target="${t}" data-bind="hazard" title="What kind of hazard this is">${hazardOptions(hazardType(p))}</select>`)
       + field('Area size', inp(t, 'radius', p.radius || (p.scope === 'sector' ? DEFAULT_RADIUS.sector : DEFAULT_RADIUS.system), 'type="range" min="40" max="420" data-type="number" title="How much of the map the hazard covers"')) : '')
     + field('Notes', area(t, 'notes', p.notes))
+    + `<label class="check" title="List this pin in the campaign timeline, between the battles, at its Imperial date"><input type="checkbox" data-target="${t}" data-bind="timeline" data-type="bool" ${p.timeline ? 'checked' : ''}> Show on the timeline</label>`
+    + (p.timeline ? field('Imperial date', inp(t, 'era', p.era || '', 'placeholder="e.g. 523.021.M42" title="Year fraction, year, millennium"')) : '')
     + `<button class="danger block" data-del="pin" data-id="${esc(p.id)}" title="Remove this pin from the map">Delete pin</button>`;
 }
 
@@ -248,6 +251,7 @@ function battleForm() {
     <h3>${b._new ? 'Record battle' : 'Edit battle'}</h3>
     ${field('Title', `<input name="title" value="${esc(b.title)}" placeholder="e.g. Siege of the Dust Gate" required>`)}
     <div class="grid2">${field('Date', `<input name="date" type="date" value="${esc(b.date)}">`)}${field(`Points <span class="muted">(${battleSize(battlePoints(b)).label})</span>`, `<input name="points" type="number" min="100" max="5000" step="50" list="pts" value="${battlePoints(b)}" title="Army size played on the table. Bigger games weigh more in the story: 500 is a skirmish, 2000 an invasion."><datalist id="pts"><option value="500"><option value="1000"><option value="1500"><option value="2000"></datalist>`)}</div>
+    ${field('Imperial date <span class="muted">(for the timeline)</span>', `<div class="row"><input name="era" value="${esc(b.era || '')}" placeholder="e.g. 523.021.M42" title="When this happens in the 41st-42nd millennium: year fraction (000-999), year (000-999), millennium. Leave empty to place it by its real date."><button type="button" data-era-roll title="Pick a new date shortly after the latest one on the timeline">Roll</button></div>`)}
     ${field('System', `<select name="system"><option value="">No system</option>${D().systems.map(x => `<option value="${esc(x.id)}" ${x.id === b.system ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`)}
     ${field('Planet', `<select name="planet"><option value="">In space (whole system)</option>${planets.map(x => `<option value="${esc(x.id)}" ${x.id === b.planet ? 'selected' : ''}>${esc(x.name)} (${claimable(x) ? esc(fName(x.controller)) : 'unclaimable'})</option>`).join('')}</select>`)}
     <div class="grid2">${field('Attacker', `<select name="attacker">${fopts(b.attacker)}</select>`)}${field('Defender', `<select name="defender">${fopts(b.defender)}</select>`)}</div>
@@ -308,14 +312,36 @@ export function renderPanel() {
   const err = S.loadError ? `<div class="loaderr" role="alert"><strong>Couldn't load the campaign.</strong> <span>${esc(S.loadError)}</span> <button data-retry>Try again</button></div>` : '';
   p.innerHTML = err + (S.tab === 'battles' ? panelBattles() : S.tab === 'factions' ? panelFactions() : S.tab === 'story' ? panelStory() : panelInfo());
   if (S.storyOpen && !STORY_VIEW) $('#story-panel').innerHTML = panelStory();
+  if (S.timelineOpen && !STORY_VIEW) {
+    const tp = $('#timeline-panel'), top = tp.scrollTop;
+    tp.innerHTML = panelTimeline(); tp.scrollTop = top;
+  }
 }
 
 // The journal opens as a drawer over the map in this tab; "Own window" pops it out for a second screen.
 export function toggleStory(open = !S.storyOpen) {
+  if (open && S.timelineOpen) toggleTimeline(false);
   S.storyOpen = open;
   $('#story-drawer').hidden = !open;
   $('#btn-story').classList.toggle('on', open);
   $('#btn-story').setAttribute('aria-expanded', String(open));
   if (open) { renderPanel(); ($('#story-panel').querySelector('input, select, textarea, button') || $('#drawer-close')).focus(); }
   else $('#story-panel').innerHTML = '';
+}
+
+// The campaign timeline: a drawer over the map like the journal, from the first battle to the last.
+// It opens scrolled to "now", the latest entry, so you can see where the campaign stands.
+export function toggleTimeline(open = !S.timelineOpen) {
+  if (open && S.storyOpen) toggleStory(false);
+  S.timelineOpen = open;
+  $('#timeline-drawer').hidden = !open;
+  $('#btn-timeline').classList.toggle('on', open);
+  $('#btn-timeline').setAttribute('aria-expanded', String(open));
+  if (open) {
+    $('#timeline-panel').scrollTop = 0;
+    renderPanel();
+    const now = $('#timeline-panel .tl-now');
+    if (now) now.scrollIntoView({ block: 'center' });
+    $('#timeline-drawer .drawer-head button:last-child').focus();
+  } else $('#timeline-panel').innerHTML = '';
 }

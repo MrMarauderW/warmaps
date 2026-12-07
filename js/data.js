@@ -3,6 +3,7 @@ import { ICONS } from './icons.js';
 import { raceById } from './races.js';
 import { MAP_SIZES, generatePlanet } from './planetgen.js';
 import { HAZARDS, DEFAULT_RADIUS } from './hazards.js';
+import { cleanEra } from './era.js';
 import { clamp, cleanColor, cleanId, cleanNum, cleanText, isObj, oneOf, uid } from './util.js';
 import { claimable, COORD_MAX, DATA_VERSION, mapSizeOf, NEUTRAL, PLANET_TYPES, planetScope, STAR_COLORS, systemOwnerFrom } from './rules.js';
 import { addLog, D, faction } from './state.js';
@@ -14,6 +15,9 @@ function sanitize(d) {
   d.meta = isObj(d.meta) ? d.meta : {};
   d.meta.name = cleanText(d.meta.name) || 'Untitled campaign';
   d.meta.subtitle = cleanText(d.meta.subtitle);
+  // The campaign's end on the timeline, once the GM calls it.
+  if (isObj(d.meta.ended)) d.meta.ended = { era: cleanEra(d.meta.ended.era), title: cleanText(d.meta.ended.title), notes: cleanText(d.meta.ended.notes) };
+  else delete d.meta.ended;
   const list = k => (Array.isArray(d[k]) ? d[k].filter(isObj) : []);
   d.factions = list('factions').map(f => ({ ...f, id: cleanId(f.id) || uid('fac'), name: cleanText(f.name), color: cleanColor(f.color, NEUTRAL), race: raceById(f.race) ? f.race : '' }));
   d.systems = list('systems').map(s => ({
@@ -41,6 +45,8 @@ function sanitize(d) {
     const q = { ...p, id: cleanId(p.id) || uid('pin'), scope: String(p.scope ?? '').startsWith('planet:') ? planetScope(cleanId(String(p.scope).slice(7))) : cleanId(p.scope) || 'sector', faction: cleanId(p.faction), label: cleanText(p.label), notes: cleanText(p.notes),
       icon: oneOf(p.icon, Object.keys(ICONS), 'note'), x: clamp(cleanNum(p.x, 0), -COORD_MAX, COORD_MAX), y: clamp(cleanNum(p.y, 0), -COORD_MAX, COORD_MAX) };
     if ('planet' in p) q.planet = cleanId(p.planet);
+    if (p.timeline === true) q.timeline = true; else delete q.timeline;
+    if (p.era != null) { q.era = cleanEra(p.era); if (!q.era) delete q.era; }
     if (p.hazard != null && !(p.hazard in HAZARDS)) delete q.hazard;
     if (p.radius != null) q.radius = clamp(cleanNum(p.radius, 0) || DEFAULT_RADIUS[q.scope === 'sector' ? 'sector' : 'system'], 20, 1500);
     return q;
@@ -51,6 +57,7 @@ function sanitize(d) {
       winner: oneOf(b.winner, ['attacker', 'defender', 'draw', ''], ''), players: cleanText(b.players), notes: cleanText(b.notes),
       recordedBy: cleanText(b.recordedBy), editedBy: cleanText(b.editedBy) };
     if (b.points != null) q.points = cleanNum(b.points, 1000);
+    if (b.era != null) { q.era = cleanEra(b.era); if (!q.era) delete q.era; }
     if (b.size != null) q.size = oneOf(b.size, ['skirmish', 'battle', 'decisive'], 'battle');
     if (isObj(b.change)) q.change = { kind: oneOf(b.change.kind, ['planet', 'system'], 'system'), id: cleanId(b.change.id), name: cleanText(b.change.name), from: cleanId(b.change.from), to: cleanId(b.change.to) }; else delete q.change;
     return q;

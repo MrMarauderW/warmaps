@@ -3,6 +3,7 @@ import { raceById } from './races.js';
 import { hexAt, brushHexes, neighbours } from './planetgen.js';
 import { HAZARDS, DEFAULT_RADIUS } from './hazards.js';
 import { $, clamp, today, uid } from './util.js';
+import { cleanEra, nextEra } from './era.js';
 import { battlePoints, claimable, laneId, planetScope, ROMAN, STAR_COLORS } from './rules.js';
 import { addLog, curPlanet, curSys, D, faction, fName, isDirtyNow, isRaider, me, otherFaction, planetEntry, planetIn, S, settleView, snapshot, sys, touchData } from './state.js';
 import { planetMap, syncOwnership } from './data.js';
@@ -76,13 +77,15 @@ export function targetObj(d, t) {
   if (kind === 'planet') return d.systems.find(s => s.id === a)?.planets.find(p => p.id === b);
   if (kind === 'pin') return d.pins.find(p => p.id === a);
   if (kind === 'faction') return d.factions.find(f => f.id === a);
+  if (kind === 'battle') return d.battles.find(b => b.id === a);
+  if (kind === 'ended') return d.meta.ended;
   return null;
 }
 
 // Its name, for the unsaved-changes list.
 export function objName(t) {
   const o = targetObj(D(), t);
-  return o?.name || o?.label || t.split(':')[0];
+  return o?.name || o?.label || o?.title || t.split(':')[0];
 }
 
 // The edit tools: each adds or removes something at a map point, as one undoable change.
@@ -221,7 +224,7 @@ export function readBattleForm(form) {
     title: f.get('title') || '', date: f.get('date') || '',
     system: f.get('system') || '', planet: f.get('planet') || '',
     attacker: f.get('attacker') || '', defender: f.get('defender') || '', winner: f.get('winner') || '',
-    points: clamp(Number(f.get('points')) || 1000, 100, 5000), transfer: f.get('ground') !== 'keep', paintAfter: f.get('paintAfter') === 'on', players: f.get('players') || '', notes: f.get('notes') || '',
+    points: clamp(Number(f.get('points')) || 1000, 100, 5000), era: String(f.get('era') || '').trim(), transfer: f.get('ground') !== 'keep', paintAfter: f.get('paintAfter') === 'on', players: f.get('players') || '', notes: f.get('notes') || '',
   });
 }
 
@@ -232,6 +235,7 @@ export function saveBattle(form) {
   if (!b.title.trim()) { toast('Give the battle a title.'); return; }
   if (!b.winner) { toast('Choose the result first.'); return; }
   if (b.attacker === b.defender) { toast('Attacker and defender must be different factions.'); return; }
+  if (b.era && !cleanEra(b.era)) { toast('The Imperial date should look like 523.021.M42 (year fraction, year, millennium), or leave it empty.'); return; }
   // A removed faction may stay on a battle it already fought, but can't be picked for anything new.
   const old = b._new ? null : D().battles.find(x => x.id === b.id);
   const allowed = f => faction(f) || (old && (old.attacker === f || old.defender === f));
@@ -242,6 +246,7 @@ export function saveBattle(form) {
     players: b.players.trim(), notes: b.notes, recordedBy: b.recordedBy || me?.login || '',
   };
   rec.points = battlePoints(b);
+  if (cleanEra(b.era)) rec.era = cleanEra(b.era);
   // Keep the original "what changed hands" only if the result and place are unchanged.
   if (old?.change && old.winner === rec.winner && old.system === rec.system && old.planet === rec.planet && old[old.winner] === rec[rec.winner]) rec.change = old.change;
   if (old?.date && !rec.date) rec.date = old.date;
@@ -290,7 +295,7 @@ export function newBattle(sysId = '', planetId = '') {
   S.battleDraft = {
     _new: true, title: '', date: today(), system, planet: planetId,
     attacker, defender: defender || otherFaction(attacker),
-    winner: '', transfer: !isRaider(attacker), players: '', notes: '',
+    winner: '', transfer: !isRaider(attacker), players: '', notes: '', era: nextEra(D()),
   };
   S.tab = 'battles';
   setSheet('full');

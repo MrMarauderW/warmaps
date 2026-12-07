@@ -16,6 +16,7 @@ Campaigns are JSON files on a separate branch called `data`. Viewers read them s
 | `css/style.css` | All styling, including each army's look |
 | `js/app.js` | Start-up and wiring: buttons, tabs, keyboard shortcuts, address bar, army theme |
 | `js/util.js` | Small helpers: page lookups, escaping text, numbers, ids, browser storage |
+| `js/era.js` | Imperial dates (523.021.M42): reading, sorting and rolling new ones |
 | `js/rules.js` | Fixed rules: planet types, orbits, map sizes, who can own what, battle sizes |
 | `js/state.js` | The open campaign, the login, quick lookups by id, undo history |
 | `js/data.js` | Cleaning and repairing loaded campaigns, who holds what, totals |
@@ -28,6 +29,7 @@ Campaigns are JSON files on a separate branch called `data`. Viewers read them s
 | `js/render-bars.js` | Top bar, edit toolbar, palette and hint line |
 | `js/render-panel.js` | The side panel: overview, details, battles, factions |
 | `js/render-story.js` | The Story tab |
+| `js/render-timeline.js` | The Timeline drawer: battles and marked pins in Imperial-date order |
 | `js/nav.js` | Moving between sector, system and planet maps; selecting things |
 | `js/edit.js` | Edit tools, undo and redo, painting ground, battles and factions |
 | `js/campaign.js` | Loading, saving (with merging), backups and archiving |
@@ -79,6 +81,15 @@ While editing, changes stay in the browser. Undo, redo and Cancel changes all wo
 Planet maps are never saved. Each one is generated from the planet's id, type and orbit, so the same planet always produces the same map on every computer. Only the painted territory is stored, as a list of hex coordinates and the faction holding each.
 
 A planet with a `seat` (`imperium`, `necrons` or `drukhari`) is a capital. `applySeat` in `js/planetgen.js` replaces its normal layout with rings around the seat of power and places 2 to 4 secondary objectives drawn from `OBJECTIVES`. The seat is saved; the layout and objectives are regenerated from the planet's id like any other map, so changing the seat or the map size rerolls them.
+
+## The timeline
+
+The Timeline button opens a drawer listing every battle from first to last, the pins the GM marked *Show on the timeline*, and the campaign's ending once the GM calls it. Unlike the Story journal it is campaign data, saved to GitHub, and the same for everyone.
+
+- Dates are Imperial: year fraction, year, millennium, stored as text like `523.021.M42`. Battles keep `era`, timeline pins keep `timeline: true` and `era`, and the ending is `meta.ended` (`era`, `title`, `notes`).
+- Entries sort by Imperial date. A battle with no Imperial date sits right after the battle played before it in real life, so older campaigns still read in order. *Date the undated battles* fills them in.
+- New battles and newly marked pins get a date a few days to a few months after the latest one; the GM can type over it.
+- The newest entry is marked Now, and the drawer opens scrolled to it.
 
 ## Army profiles and the Story window
 

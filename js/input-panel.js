@@ -1,13 +1,15 @@
 // Input in the side panel and story drawer: field edits, journal changes, links and buttons.
 import { HAZARDS } from './hazards.js';
-import { $, clamp, cleanId, download, isObj } from './util.js';
+import { $, clamp, cleanId, download, isObj, isPhone } from './util.js';
+import { cleanEra, fillEras, nextEra } from './era.js';
+import { timelineEntries } from './render-timeline.js';
 import { hasGround } from './rules.js';
 import { addLog, allPlanets, curPlanet, D, fName, isRaider, otherFaction, planetIn, S, STORY_VIEW, sys } from './state.js';
 import { toast } from './ui.js';
 import { cleanJournal, J, journal, saveJournal, setJournal, trackedPlanets } from './journal.js';
 import { renderMap } from './render-map.js';
 import { counterValue, journalNews, myFaction, storyTheme } from './render-story.js';
-import { renderPanel } from './render-panel.js';
+import { renderPanel, toggleTimeline } from './render-panel.js';
 import { goPlanet, goSystem, goTo, goToPin } from './nav.js';
 import { addFaction, deleteItem, mutate, newBattle, objName, readBattleForm, saveBattle, targetObj } from './edit.js';
 import { fullLogDialog } from './dialogs.js';
@@ -32,7 +34,7 @@ function setJ(path, value) {
 
 const jval = el => (el.dataset.jtype === 'number' ? Number(el.value) : el.dataset.jtype === 'bool' ? el.checked : el.value);
 const panel = $('#panel');
-const onPanels = (ev, fn) => [panel, $('#story-panel')].forEach(el => el.addEventListener(ev, fn));
+const onPanels = (ev, fn) => [panel, $('#story-panel'), $('#timeline-panel')].forEach(el => el.addEventListener(ev, fn));
 
 // Attach the side panel's input handlers (once, at start-up).
 export function wirePanelInput() {
@@ -53,6 +55,11 @@ export function wirePanelInput() {
       return;
     }
     if (el.id === 'bfilter') { S.battleFilter = el.checked; renderPanel(); return; }
+    if (el.id === 'tl-addpin') {
+      const id = el.value;
+      if (id) mutate('Add pin to timeline', d => { const p = d.pins.find(x => x.id === id); if (p) { if (!p.era) p.era = nextEra(d); p.timeline = true; } });
+      return;
+    }
     if (el.id === 'race-pick') { if (el.value) addFaction(el.value === 'custom' ? '' : el.value); return; }
     if (el.form?.id === 'battle-form') {
       if (el.name === 'ground') S.battleDraft.groundSet = true;
@@ -77,9 +84,15 @@ export function wirePanelInput() {
     }
     if (!el.dataset.bind) return;
     const t = el.dataset.target, key = el.dataset.bind;
-    const val = el.dataset.type === 'number' ? Number(el.value) : el.value;
+    let val = el.dataset.type === 'number' ? Number(el.value) : el.dataset.type === 'bool' ? el.checked : el.value;
+    // Imperial dates are tidied ("523 21 M42" → "523.021.M42"); one that can't be read is refused.
+    if (key === 'era') {
+      const clean = cleanEra(val);
+      if (val.trim() && !clean) { toast('The Imperial date should look like 523.021.M42 (year fraction, year, millennium).'); renderPanel(); return; }
+      val = clean;
+    }
     // These change how the panel itself looks, so it is redrawn; for other fields it stays as typed.
-    const reshapes = ['controller', 'color', 'hazard', 'icon', 'type', 'seat'].includes(key);
+    const reshapes = ['controller', 'color', 'hazard', 'icon', 'type', 'seat', 'timeline', 'era'].includes(key);
     const pre = S.liveSnap; S.liveSnap = null;
     mutate(`Edit ${objName(t)}`, d => {
       const o = targetObj(d, t);
@@ -89,7 +102,9 @@ export function wirePanelInput() {
         const defaults = Object.values(HAZARDS).map(h => h.label);
         if (!o.label || defaults.includes(o.label)) o.label = HAZARDS[val].label;
       }
-      o[key] = val;
+      if (key === 'era' && !val && t !== 'ended') delete o.era; else o[key] = val;
+      // A pin put on the timeline gets a date after everything already there.
+      if (key === 'timeline') { if (val) { if (!o.era) o.era = nextEra(d); } else delete o.timeline; }
       // A capital's army decides its unique layout; "Not a capital" clears both.
       if (key === 'seat') { if (val) o.capital = true; else { delete o.capital; delete o.seat; } }
     }, { pre, panel: reshapes });
@@ -109,13 +124,28 @@ export function wirePanelInput() {
     if (e.target.id === 'battle-form') { e.preventDefault(); saveBattle(e.target); }
   });
   onPanels('click', e => {
+    // On a phone the timeline covers the map, so it steps aside when you follow a link out of it.
+    const leaveTimeline = () => { if (isPhone() && e.target.closest('#timeline-panel')) toggleTimeline(false); };
     const a = e.target.closest('[data-goto]');
-    if (a) { e.preventDefault(); goTo(a.dataset.goto, a.dataset.planet); return; }
+    if (a) { e.preventDefault(); leaveTimeline(); goTo(a.dataset.goto, a.dataset.planet); return; }
     const pinLink = e.target.closest('[data-pin]');
-    if (pinLink) { e.preventDefault(); const p = D().pins.find(x => x.id === pinLink.dataset.pin); if (p) goToPin(p); return; }
+    if (pinLink) { e.preventDefault(); leaveTimeline(); const p = D().pins.find(x => x.id === pinLink.dataset.pin); if (p) goToPin(p); return; }
+    if (e.target.closest('[data-timeline-open]')) { e.preventDefault(); toggleTimeline(true); return; }
     const b = e.target.closest('button');
     if (!b) return;
     if (b.dataset.retry !== undefined) { location.reload(); return; }
+    if (b.dataset.eraRoll !== undefined) { const f = b.closest('form'); if (f) f.era.value = nextEra(D()); return; }
+    if (b.dataset.tlOff) { const id = b.dataset.tlOff; mutate('Take pin off timeline', d => { const p = d.pins.find(x => x.id === id); if (p) delete p.timeline; }); return; }
+    if (b.dataset.tlFill !== undefined) { mutate('Date the undated battles', d => fillEras(timelineEntries(d))); return; }
+    if (b.dataset.tlEnd !== undefined) {
+      mutate('End the campaign', d => { d.meta.ended = { era: nextEra(d), title: 'The campaign ends', notes: '' }; addLog(d, 'The campaign was declared over'); });
+      $('#timeline-panel [data-target="ended"][data-bind="title"]')?.select();
+      return;
+    }
+    if (b.dataset.tlReopen !== undefined) {
+      if (confirm('Remove the ending and carry on with the campaign?')) mutate('Reopen the campaign', d => { delete d.meta.ended; addLog(d, 'The campaign was reopened'); });
+      return;
+    }
     if (b.dataset.jadd) {
       const blank = { objectives: { text: '', state: '' }, rivals: { faction: '', heat: '', note: '' }, hooks: { text: '', done: false } }[b.dataset.jadd];
       J()[b.dataset.jadd].push(blank); saveJournal(); renderPanel();

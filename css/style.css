@@ -69,7 +69,7 @@ textarea { resize: vertical; }
 .crumb.cur { color: var(--text); }
 .actions { display: flex; align-items: center; gap: 8px; flex: none; }
 #dirty { color: #ffc861; font-size: 13px; }
-#btn-edit.on, #btn-story.on { border-color: var(--accent); color: var(--accent); }
+#btn-edit.on, #btn-story.on, #btn-timeline.on { border-color: var(--accent); color: var(--accent); }
 
 /* layout */
 main { display: grid; grid-template-columns: 1fr 360px; min-height: 0; }
@@ -378,7 +378,7 @@ body[data-theme=original] .label { letter-spacing: .04em; }
 .themepick span { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
 /* Story window: the journal alone, centred */
 body[data-view=story] #stage, body[data-view=story] #side .tabs, body[data-view=story] #sheet-handle,
-body[data-view=story] #crumbs, body[data-view=story] #campaign, body[data-view=story] #btn-story,
+body[data-view=story] #crumbs, body[data-view=story] #campaign, body[data-view=story] #btn-story, body[data-view=story] #btn-timeline,
 body[data-view=story] #btn-edit, body[data-view=story] #btn-save, body[data-view=story] #btn-discard,
 body[data-view=story] #dirty, body[data-view=story] #btn-menu { display: none !important; }
 body[data-view=story] main { display: block; overflow: auto; }
@@ -396,11 +396,11 @@ body[data-view=story] #side { position: static; width: auto; max-width: 720px; m
 .jnews ul { margin: 4px 0 6px; padding-left: 18px; }
 
 /* Story journal drawer over the map */
-#story-drawer { position: absolute; top: 0; right: 0; bottom: 0; width: min(440px, 100%); z-index: 6; display: flex; flex-direction: column;
+#story-drawer, #timeline-drawer { position: absolute; top: 0; right: 0; bottom: 0; width: min(440px, 100%); z-index: 6; display: flex; flex-direction: column;
   background: var(--panel); border-left: 1px solid var(--line); box-shadow: -12px 0 30px #0008; animation: drawer-in .18s ease-out; }
 .drawer-head { display: flex; justify-content: flex-end; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
-#drawer-close { font-size: 20px; line-height: 1; padding: 2px 10px; }
-#story-panel { flex: 1; overflow: auto; padding: 4px 16px 24px; }
+#drawer-close, #timeline-close { font-size: 20px; line-height: 1; padding: 2px 10px; }
+#story-panel, #timeline-panel { flex: 1; overflow: auto; padding: 4px 16px 24px; }
 @keyframes drawer-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 
 /* Dropdown lists: readable text in every army profile (Windows draws them with these colours) */
@@ -431,8 +431,27 @@ ol.objectives li p { margin: 4px 0 0; }
 @media (prefers-reduced-motion: reduce) {
   .system.sel .selring, .planet.sel .selring { animation: none !important; }
   body[data-theme] #title, body[data-theme] .logo, body[data-theme] #topbar::after, body[data-theme] .tabs button.on::after { animation: none !important; }
-  #story-drawer { animation: none; }
+  #story-drawer, #timeline-drawer { animation: none; }
   #side { transition: none; }
   #toast { transition: opacity .25s; }
   #toast, #toast.show { transform: translate(-50%, 0); }
 }
+
+/* Campaign timeline: a line down the left, one node per battle or event, coloured by the winner or the pin's faction */
+.era { font-family: 'Orbitron', 'Chakra Petch', monospace; font-size: 12px; letter-spacing: .06em; color: var(--accent); white-space: nowrap; }
+ol.timeline { list-style: none; margin: 12px 0 16px; padding: 0 0 0 22px; position: relative; }
+ol.timeline::before { content: ''; position: absolute; left: 7px; top: 6px; bottom: 6px; width: 2px; background: var(--line); }
+.tl-item { position: relative; padding: 6px 8px 10px; margin-bottom: 4px; border-radius: 6px; }
+.tl-item::before { content: ''; position: absolute; left: -20px; top: 10px; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--c, var(--muted)); border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--c, var(--line)); }
+.tl-pin::before { border-radius: 2px; transform: rotate(45deg); }
+.tl-end::before { width: 14px; height: 14px; left: -22px; background: var(--accent); }
+.tl-now { background: color-mix(in srgb, var(--accent) 10%, transparent); outline: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.tl-now::before { box-shadow: 0 0 0 1px var(--accent), 0 0 8px var(--accent); }
+.tl-head { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; }
+.tl-head .tag, .tl-head .new { margin: 0; }
+.tl-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tl-title a { display: inline-flex; align-items: center; gap: 4px; }
+.tl-era-in { width: 13ch; font-family: 'Orbitron', 'Chakra Petch', monospace; font-size: 12px; padding: 3px 6px; }
+.tl-end input, .tl-end textarea { width: 100%; margin: 4px 0; }
+.tl-item .notes { margin: 4px 0 0; font-size: 13px; }
