@@ -14,7 +14,26 @@ Campaigns are JSON files on a separate branch called `data`. Viewers read them s
 |---|---|
 | `index.html` | The page itself: top bar, map area, side panel, the security policy |
 | `css/style.css` | All styling, including each army's look |
-| `js/app.js` | The app: loading and saving, the maps, panels, tools, battles, the Story window |
+| `js/app.js` | Start-up and wiring: buttons, tabs, keyboard shortcuts, address bar, army theme |
+| `js/util.js` | Small helpers: page lookups, escaping text, numbers, ids, browser storage |
+| `js/rules.js` | Fixed rules: planet types, orbits, map sizes, who can own what, battle sizes |
+| `js/state.js` | The open campaign, the login, quick lookups by id, undo history |
+| `js/data.js` | Cleaning and repairing loaded campaigns, who holds what, totals |
+| `js/ui.js` | Shared interface bits: dialogs, toasts, faction chips, form fields |
+| `js/journal.js` | The private story journal and the separate story window |
+| `js/view.js` | Zoom, pan, fit to screen, the phone bottom sheet |
+| `js/render.js` | Redraws the whole screen, using the `render-*.js` files below |
+| `js/render-map.js` | The sector, system and planet maps, with frames, pins and lanes |
+| `js/render-flair.js` | Where each army's animations go on the map |
+| `js/render-bars.js` | Top bar, edit toolbar, palette and hint line |
+| `js/render-panel.js` | The side panel: overview, details, battles, factions |
+| `js/render-story.js` | The Story tab |
+| `js/nav.js` | Moving between sector, system and planet maps; selecting things |
+| `js/edit.js` | Edit tools, undo and redo, painting ground, battles and factions |
+| `js/campaign.js` | Loading, saving (with merging), backups and archiving |
+| `js/dialogs.js` | Log in, menu, new campaign, randomize, change log; entering edit mode |
+| `js/input-map.js` | Mouse, touch and wheel input on the map |
+| `js/input-panel.js` | Input in the side panel and story drawer |
 | `js/config.js` | Which repository and branch to use, and the optional login helper settings |
 | `js/github.js` | Talking to GitHub: public reads, login checks and saving |
 | `js/merge.js` | Combining two people's edits when they save close together |
@@ -28,6 +47,8 @@ Campaigns are JSON files on a separate branch called `data`. Viewers read them s
 | `js/icons.js` | Pin and toolbar icons |
 | `login-helper/worker.js` | Optional Cloudflare Worker for the "Log in with GitHub" button |
 | `data/campaign.json` | The old single-campaign file, kept as sample data and for first-time migration |
+
+Each script loads only the files listed before it in that dependency chain (util → rules → state → data → … → app), never back up it, so the files can't trip over each other. A new script must also be added to the `modulepreload` list in `index.html`.
 
 ## Where campaign data lives
 

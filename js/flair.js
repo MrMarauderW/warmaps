@@ -1,6 +1,7 @@
 // Ambient flavour animations for the army profiles. Purely decorative: drawn on top of the
 // map, ignore clicks, and switch off for people who turn off motion. All symbols are original.
 import { raceById } from './races.js';
+import { hashRandom as rand } from './planetgen.js';
 
 const NECRON_GLYPHS = [
   'M0 -6V6 M-4 -2H4 M-3 6H3',
@@ -21,11 +22,6 @@ const DRUKHARI_RUNES = [
   'M0 -7V7 M0 -3C-3 -5 -5 -3 -5 0 M0 1C3 -1 5 1 5 4',
 ];
 
-function rand(seed) {
-  let h = 2166136261;
-  for (const c of String(seed)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-  return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; };
-}
 const f1 = v => v.toFixed(1);
 
 /* ---------- Necron ---------- */
@@ -156,7 +152,6 @@ function crackles(box, r, accent) {
 }
 
 /* ---------- Imperium ---------- */
-// A small transport shuttling along a lane between two held worlds, engine glowing.
 // A slow convoy plying a lane between two supplied Imperial worlds: a few transports, spaced around the round trip,
 // so some head out while others come back. Each keeps to its own side of the lane.
 // Supply ships share the Imperium fleet-pin drawing (24x24, nose up), turned to face along the lane.
@@ -227,9 +222,10 @@ function supplyLine(x1, y1, x2, y2, r, accent) {
 // A supply line cut by a lost city: dark, broken in the middle, nothing moving.
 function severedLine(x1, y1, x2, y2) {
   const lerp = t => [x1 + (x2 - x1) * t, y1 + (y2 - y1) * t].map(f1).join(' ');
-  return `<g opacity=".75"><path d="M${lerp(0)}L${lerp(0.42)}M${lerp(0.58)}L${lerp(1)}" stroke="#1a0b06" stroke-width="3.4" opacity=".6"/>
-    <path d="M${lerp(0)}L${lerp(0.42)}M${lerp(0.58)}L${lerp(1)}" stroke="#a3362a" stroke-width="1.4" stroke-dasharray="5 3"/>
-    <g transform="translate(${lerp(0.5).replace(' ', ' ')})"><path d="M-3 -3L3 3M3 -3L-3 3" stroke="#e0523a" stroke-width="1.6"/></g></g>`;
+  const broken = `M${lerp(0)}L${lerp(0.42)}M${lerp(0.58)}L${lerp(1)}`;
+  return `<g opacity=".75"><path d="${broken}" stroke="#1a0b06" stroke-width="3.4" opacity=".6"/>
+    <path d="${broken}" stroke="#a3362a" stroke-width="1.4" stroke-dasharray="5 3"/>
+    <g transform="translate(${lerp(0.5)})"><path d="M-3 -3L3 3M3 -3L-3 3" stroke="#e0523a" stroke-width="1.6"/></g></g>`;
 }
 
 // Drukhari raid on an enemy hex: blade slashes that flash and fade, then strike again elsewhere in time.
@@ -254,40 +250,43 @@ function veil(x, y, r, color) {
  */
 export function flairSVG(ctx) {
   const { theme, accent, accent2, worlds = [], gates = [], box, scale = 1, level, lanes = [], targets = [], supply = [], severed = [], front = [], arcs = [], seats = [] } = ctx;
-  if (theme !== 'necron' && theme !== 'drukhari' && theme !== 'original') return '';
+  if (!Object.hasOwn(PROFILE_RACE, theme)) return ''; // only the three army profiles have flair
   const r = rand(`${theme}|${level}|${worlds.map(w => w.id).join(',')}`);
-  const R = level === 'planet' ? 14 : level === 'system' ? 40 : 44;
+  const planet = level === 'planet';
+  const R = planet ? 14 : level === 'system' ? 40 : 44;
   let o = '<g class="flair" pointer-events="none" aria-hidden="true">';
+  // lanes, supply, severed and arcs are line segments: [x1, y1, x2, y2]
   if (theme === 'original') {
     for (const l of lanes.slice(0, 8)) o += convoy(l[0], l[1], l[2], l[3], r, accent, scale);
     for (const l of supply.slice(0, 6)) o += supplyLine(l[0], l[1], l[2], l[3], r, accent);
     for (const l of severed.slice(0, 3)) o += severedLine(l[0], l[1], l[2], l[3]);
-    if (level === 'planet') for (const a of arcs.slice(0, 4)) o += lasVolley(a[0], a[1], a[2], a[3], r);
-    for (const t of [...targets, ...front].slice(0, 4)) o += reticle(t.x, t.y, level === 'planet' ? 22 : 60, r, '#e0523a');
+    if (planet) for (const a of arcs.slice(0, 4)) o += lasVolley(a[0], a[1], a[2], a[3], r);
+    for (const t of [...targets, ...front].slice(0, 4)) o += reticle(t.x, t.y, planet ? 22 : 60, r, '#e0523a');
     for (const g of gates) o += imperiumGate(g.x, g.y, scale, accent);
     return o + '</g>';
   }
   if (theme === 'necron') {
-    if (box && level !== 'planet') o += dataPulses(box, r, accent);
-    for (const w of worlds) o += (level === 'planet' ? '' : pulse(w.x, w.y, R, r, accent)) + glyphHalo(w.x, w.y, R, r, accent, level === 'planet' ? 0.6 : 1.2, level === 'planet' ? 1 : 4);
-    if (level === 'planet') {
+    if (box && !planet) o += dataPulses(box, r, accent);
+    for (const w of worlds) o += (planet ? '' : pulse(w.x, w.y, R, r, accent)) + glyphHalo(w.x, w.y, R, r, accent, planet ? 0.6 : 1.2, planet ? 1 : 4);
+    if (planet) {
       for (const w of worlds.slice(0, 4)) o += scarabs(w.x, w.y, r, accent);
       for (const a of arcs.slice(0, 4)) o += gaussArc(a[0], a[1], a[2], a[3], r, accent);
       for (const t of seats.slice(0, 2)) o += glyphHalo(t.x, t.y, 26, r, accent, 0.9, 2);
     }
     for (const g of gates) o += necronGate(g.x, g.y, scale, accent);
   } else {
-    if (box && level !== 'planet') o += crackles(box, r, accent);
-    for (const w of worlds) o += (level === 'planet' ? veil(w.x, w.y, r, accent2) : '') + runeRing(w.x, w.y, R * 1.15, r, accent2, level === 'planet' ? 0.5 : 1.1) + (level === 'planet' ? '' : wisps(w.x, w.y, R, r, accent));
-    for (const t of front.slice(0, 5)) o += raidSlash(t.x, t.y, r, "#ff4f8b");
+    if (box && !planet) o += crackles(box, r, accent);
+    for (const w of worlds) o += (planet ? veil(w.x, w.y, r, accent2) : '') + runeRing(w.x, w.y, R * 1.15, r, accent2, planet ? 0.5 : 1.1) + (planet ? '' : wisps(w.x, w.y, R, r, accent));
+    for (const t of front.slice(0, 5)) o += raidSlash(t.x, t.y, r, '#ff4f8b');
     for (const g of gates) o += drukhariGate(g.x, g.y, scale, accent, accent2);
   }
   return o + '</g>';
 }
 
-// Which factions count as "ours" for each army: by race from the catalogue, id or name.
+// Which factions count as "ours" for each army: by race from the catalogue, or a telling id or name.
+const ours = (races, words) => f => races.includes(f.race) || words.test(f.id) || words.test(f.name);
 export const PROFILE_RACE = {
-  original: f => ['imperium', 'marines'].includes(f.race) || /imperi|astartes|space ?marine|guard/i.test(f.id) || /imperi|astartes|space ?marine|guard/i.test(f.name),
-  necron: f => f.race === 'necrons' || /necron/i.test(f.id) || /necron/i.test(f.name),
-  drukhari: f => f.race === 'drukhari' || /drukhari|dark ?eldar/i.test(f.id) || /drukhari|dark ?eldar/i.test(f.name),
+  original: ours(['imperium', 'marines'], /imperi|astartes|space ?marine|guard/i),
+  necron: ours(['necrons'], /necron/i),
+  drukhari: ours(['drukhari'], /drukhari|dark ?eldar/i),
 };

@@ -1,5 +1,5 @@
 // Site settings. On *.github.io the owner and repo are detected from the address automatically.
-export const CONFIG = {
+const CONFIG = {
   owner: 'MrMarauderW',
   repo: 'warmaps',
   dataBranch: 'data',                   // campaigns live on this branch, separate from the site itself

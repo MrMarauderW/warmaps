@@ -1,7 +1,7 @@
 // Three-way merge of campaign data, so two editors saving close together don't erase each other.
 // Lists of things with an `id` merge item by item; other lists merge as sets; plain values
 // that both sides changed differently are reported as conflicts (and keep "mine").
-const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+export const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const keyOf = a => (Array.isArray(a) && a.length && a.every(x => isObj(x) && x.id != null) ? 'id'
   : Array.isArray(a) && a.length && a.every(x => isObj(x) && x.slug != null) ? 'slug' : null);

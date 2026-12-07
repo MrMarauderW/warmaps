@@ -1,19 +1,32 @@
 // GitHub access: public reads without login, and multi-file commits for editors.
 const API = 'https://api.github.com';
 
-export class GhError extends Error {
+class GhError extends Error {
   constructor(message, status) { super(message); this.status = status; }
 }
 
+// fetch() that gives up after 30 seconds. onFail(error) may turn a timeout or network failure
+// into a friendlier error; without it the original error is passed on.
 const TIMEOUT_MS = 30000;
-async function req(token, method, url, body) {
+async function timedFetch(url, options, onFail) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
-  let res;
   try {
-  res = await fetch(API + url, {
+    return await fetch(url, { ...options, signal: ctl.signal });
+  } catch (e) {
+    throw onFail ? onFail(e) : e;
+  } finally { clearTimeout(timer); }
+}
+// The JSON body of a reply; a failed reply becomes a GhError with the best message available.
+async function readJson(res, messageOf) {
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new GhError(messageOf(json) || res.statusText || `HTTP ${res.status}`, res.status);
+  return json;
+}
+
+async function req(token, method, url, body) {
+  const res = await timedFetch(API + url, {
     method,
-    signal: ctl.signal,
     cache: 'no-store',
     headers: {
       Accept: 'application/vnd.github+json',
@@ -22,13 +35,8 @@ async function req(token, method, url, body) {
       ...(body ? { 'Content-Type': 'application/json' } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
-  });
-  } catch (e) {
-    throw new GhError(e.name === 'AbortError' ? 'GitHub took too long to answer' : 'Failed to fetch', 0);
-  } finally { clearTimeout(timer); }
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new GhError(json.message || res.statusText || `HTTP ${res.status}`, res.status);
-  return json;
+  }, e => new GhError(e.name === 'AbortError' ? 'GitHub took too long to answer' : 'Failed to fetch', 0));
+  return readJson(res, j => j.message);
 }
 
 function b64encode(text) {
@@ -47,9 +55,7 @@ const enc = p => p.split('/').map(encodeURIComponent).join('/');
 
 /** Public read (no login). Returns parsed JSON, or null if the file or branch doesn't exist. */
 export async function rawGet(d, path) {
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
-  const res = await fetch(`https://raw.githubusercontent.com/${d.owner}/${d.repo}/${encodeURIComponent(d.branch)}/${enc(path)}?t=${Date.now()}`, { cache: 'no-store', signal: ctl.signal }).finally(() => clearTimeout(timer));
+  const res = await timedFetch(`https://raw.githubusercontent.com/${d.owner}/${d.repo}/${encodeURIComponent(d.branch)}/${enc(path)}?t=${Date.now()}`, { cache: 'no-store' });
   if (res.status === 404) return null;
   if (!res.ok) throw new GhError(res.statusText, res.status);
   return res.json();
@@ -132,19 +138,10 @@ export async function commitFiles(token, d, files, message, parent) {
 
 /* ---------- "Log in with GitHub" (device flow through the login helper) ---------- */
 async function proxyPost(proxy, path, body) {
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
-  let res;
-  try {
-    res = await fetch(proxy.replace(/\/$/, '') + path, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal,
-    });
-  } catch (e) {
-    throw new GhError(e.name === 'AbortError' ? 'The login helper took too long to answer' : "Couldn't reach the login helper. Check your connection and try again.", 0);
-  } finally { clearTimeout(timer); }
-  const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw new GhError(j.error_description || j.message || res.statusText || `HTTP ${res.status}`, res.status);
-  return j;
+  const res = await timedFetch(proxy.replace(/\/$/, '') + path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  }, e => new GhError(e.name === 'AbortError' ? 'The login helper took too long to answer' : "Couldn't reach the login helper. Check your connection and try again.", 0));
+  return readJson(res, j => j.error_description || j.message);
 }
 export function deviceStart(auth) {
   return proxyPost(auth.proxy, '/login/device/code', { client_id: auth.clientId });

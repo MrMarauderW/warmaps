@@ -29,7 +29,7 @@ export const PIN_ICONS = ['fleet', 'fortress', 'battle', 'objective', 'relic', '
 
 export const iconD = name => theme().icons[name] || (ICONS[name] || ICONS.note).d;
 
-export function icon(name, size = 18) {
-  const i = { d: iconD(name) };
-  return `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${i.d}"/></svg>`;
-}
+// A 24x24 line drawing as an inline SVG that takes the text colour. Also used for race emblems.
+export const lineSVG = (cls, d, size) => `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+
+export const icon = (name, size = 18) => lineSVG('ico', iconD(name), size);

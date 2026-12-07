@@ -1,5 +1,6 @@
 // Storytelling journals: a private, per-player notebook for each campaign, kept only in this
 // browser. Each army has its own journal layout; all wording here is original.
+import { isObj } from './merge.js';
 
 export const STORY = {
   original: {
@@ -63,7 +64,6 @@ export function emptyJournal() {
   return { myFaction: '', profiles: {} };
 }
 // Journals come from files and old browsers too, so every section is forced into the shape the UI expects.
-const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 export function section(journal, theme) {
   if (!isObj(journal.profiles)) journal.profiles = {};
   if (!isObj(journal.profiles[theme])) journal.profiles[theme] = {};

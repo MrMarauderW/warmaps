@@ -21,7 +21,8 @@ export default {
       'Access-Control-Max-Age': '86400', // fewer preflight requests while the page polls
       'Vary': 'Origin',
     };
-    const reply = (obj, status) => new Response(JSON.stringify(obj), { status, headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+    const jsonHeaders = { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
+    const reply = (obj, status) => new Response(JSON.stringify(obj), { status, headers: jsonHeaders });
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
 
     const { pathname } = new URL(request.url);
@@ -47,6 +48,6 @@ export default {
     } catch {
       return reply({ error: 'github_unreachable', error_description: "The login helper couldn't reach GitHub. Try again in a minute." }, 502);
     }
-    return new Response(await res.text(), { status: res.status, headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+    return new Response(await res.text(), { status: res.status, headers: jsonHeaders });
   },
 };

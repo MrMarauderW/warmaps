@@ -4,7 +4,7 @@
 
 // tiny/major are used by random sectors (8, 16 and 24 hexes); medium/large stay for older campaigns' maps.
 export const MAP_SIZES = { tiny: 8, small: 16, major: 24, medium: 32, large: 64 };
-export const HEX = 10;                       // hex "radius" in map units
+const HEX = 10;                       // hex "radius" in map units
 const W3 = Math.sqrt(3);
 
 export const TERRAIN = {
@@ -88,7 +88,7 @@ export const SEATS = {
     inner: [['arena', 1, 1], ['fleshmarket', 1, 1], ['coven', 1, 1]], middle: [['docks', 2, 1]], outer: [['webway', 2, 1], ['ruins', 1, 0]],
   },
 };
-export const OBJECTIVES = {
+const OBJECTIVES = {
   // Imperium
   laser:     { seat: 'imperium', name: 'Defence laser silo', effect: 'Once per battle, at the start of a turn, pick one enemy vehicle or monster: it suffers D3 mortal wounds.' },
   voidshield:{ seat: 'imperium', name: 'Void shield generator', effect: 'Defending units wholly within their deployment zone count as in cover against ranged attacks.' },
@@ -112,6 +112,8 @@ export const OBJECTIVES = {
   veil:      { seat: 'drukhari', name: 'Shadow veil', effect: 'Defending units within 6" of this objective count as in cover against ranged attacks.' },
 };
 
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
 // Cube distance between two odd-r hexes.
 function hexDist(q1, r1, q2, r2) {
   const x1 = q1 - (r1 - (r1 & 1)) / 2, x2 = q2 - (r2 - (r2 & 1)) / 2;
@@ -120,43 +122,45 @@ function hexDist(q1, r1, q2, r2) {
 function applySeat(tiles, n, planet, r, noise) {
   const S = SEATS[planet.seat];
   const c = Math.floor((n - 1) / 2), half = n / 2;
-  const d = t => hexDist(t.q, t.r, c, c) / half;
-  for (const t of tiles) {
+  // Each hex's distance from the centre (0 = centre, 1 = edge), worked out once.
+  const dist = tiles.map(t => hexDist(t.q, t.r, c, c) / half);
+  const inRing = (t, lo, hi) => dist[t.r * n + t.q] >= lo && dist[t.r * n + t.q] <= hi;
+  const farFrom = (list, t, gap) => list.every(o => hexDist(o.q, o.r, t.q, t.r) >= gap);
+  for (const [i, t] of tiles.entries()) {
     t.feature = null;
     // The planet's own noise picks within each ring, so ground forms districts and wastes instead of speckles.
-    const ring = S.ground.find(([edge]) => d(t) <= edge)[1];
+    const ring = S.ground.find(([edge]) => dist[i] <= edge)[1];
     const v = noise(...hexCenter(t.q, t.r));
-    t.terrain = ring[Math.min(ring.length - 1, Math.floor(Math.max(0, Math.min(0.999, (v - 0.5) * 1.8 + 0.5)) * ring.length))];
+    t.terrain = ring[Math.min(ring.length - 1, Math.floor(clamp((v - 0.5) * 1.8 + 0.5, 0, 0.999) * ring.length))];
   }
   const centre = tiles[c * n + c];
   centre.feature = S.centre;
-  const big = n >= 16;
-  // Spacing only needs the hexes that already hold something; checking every hex is slow on big maps.
-  const spaced = (t, gap, taken) => taken.every(o => hexDist(o.q, o.r, t.q, t.r) >= gap);
+  // Only hexes that already hold something matter for spacing, so keep that short list as we go.
+  const taken = [centre], gap = n <= 8 ? 1 : 2;
   const put = (kind, lo, hi) => {
-    const gap = n <= 8 ? 1 : 2;
-    const taken = tiles.filter(o => o.feature);
-    const cands = tiles.filter(t => !t.feature && d(t) >= lo && d(t) <= hi && spaced(t, gap, taken));
-    if (!cands.length) return null;
+    const cands = tiles.filter(t => !t.feature && inRing(t, lo, hi) && farFrom(taken, t, gap));
+    if (!cands.length) return;
     const t = cands[Math.floor(r() * cands.length)];
     t.feature = kind;
-    return t;
+    taken.push(t);
   };
-  const howMany = (many, few) => (n >= 24 ? Math.round(many * 1.5) : big ? many : few);
-  for (const [kind, many, few] of S.inner) for (let i = 0; i < howMany(many, few); i++) put(kind, 0.2, 0.48);
-  for (const [kind, many, few] of S.middle) for (let i = 0; i < howMany(many, few); i++) put(kind, 0.42, 0.7);
-  for (const [kind, many, few] of S.outer) for (let i = 0; i < howMany(many, few); i++) put(kind, 0.7, 0.98);
+  const howMany = (many, few) => (n >= 24 ? Math.round(many * 1.5) : n >= 16 ? many : few);
+  // Inner ring, middle ring and outskirts, each with its own band of distance from the centre.
+  for (const [sites, lo, hi] of [[S.inner, 0.2, 0.48], [S.middle, 0.42, 0.7], [S.outer, 0.7, 0.98]]) {
+    for (const [kind, many, few] of sites) for (let i = 0; i < howMany(many, few); i++) put(kind, lo, hi);
+  }
   // Secondary objectives: drawn at random from this army's pool, placed on the rings (never the centre).
   const pool = Object.keys(OBJECTIVES).filter(k => OBJECTIVES[k].seat === planet.seat);
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-  const count = n <= 8 ? 2 : n <= 16 ? 3 : 4;
-  const objectives = [];
+  const count = n <= 8 ? 2 : n <= 16 ? 3 : 4, objGap = n <= 8 ? 2 : 3;
+  const objectives = [], placed = [];
   for (const id of pool.slice(0, count)) {
-    const placed = tiles.filter(o => o.obj);
-    const spots = tiles.filter(t => t !== centre && !t.obj && d(t) >= 0.25 && d(t) <= 0.95 && placed.every(o => hexDist(o.q, o.r, t.q, t.r) >= (n <= 8 ? 2 : 3)));
+    const spots = tiles.filter(t => t !== centre && !t.obj && inRing(t, 0.25, 0.95) && farFrom(placed, t, objGap));
     const pref = spots.filter(t => t.feature);
-    const t = (pref.length ? pref : spots)[Math.floor(r() * (pref.length ? pref.length : spots.length))];
+    const from = pref.length ? pref : spots; // prefer hexes that already hold a site
+    const t = from[Math.floor(r() * from.length)];
     if (!t) continue;
+    placed.push(t);
     t.obj = id; t.objN = objectives.length + 1;
     objectives.push({ id, n: t.objN, q: t.q, r: t.r, ...OBJECTIVES[id] });
   }
@@ -186,6 +190,12 @@ function rngFrom(str) {
     return ((h ^= h >>> 16) >>> 0) / 4294967296;
   };
 }
+// A second seeded generator, used by the decorative layers (hazard art and army flair).
+export function hashRandom(seed) {
+  let h = 2166136261;
+  for (const c of String(seed)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; };
+}
 // Bell curve: sum of three uniforms, scaled to roughly a standard normal.
 const bell = r => (r() + r() + r() - 1.5) / 0.5;
 const countFor = (r, mean, scale) => Math.max(0, Math.round(mean * scale + Math.sqrt(mean * scale) * 0.8 * bell(r)));
@@ -198,8 +208,9 @@ function noiseField(r, w, h, cells) {
     const fx = (x / w) * cells, fy = (y / w) * cells;
     const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = sm(fx - x0), ty = sm(fy - y0);
     const v = (i, j) => g[Math.min(gh - 1, j) * gw + Math.min(gw - 1, i)];
-    const a = v(x0, y0) + (v(x0 + 1, y0) - v(x0, y0)) * tx;
-    const b = v(x0, y0 + 1) + (v(x0 + 1, y0 + 1) - v(x0, y0 + 1)) * tx;
+    const v00 = v(x0, y0), v01 = v(x0, y0 + 1);
+    const a = v00 + (v(x0 + 1, y0) - v00) * tx;
+    const b = v01 + (v(x0 + 1, y0 + 1) - v01) * tx;
     return a + (b - a) * ty;
   };
 }
@@ -230,10 +241,15 @@ export function hexAt(x, y, n) {
   }
   return bd <= HEX * HEX * 1.1 ? best : null;
 }
+// Neighbour offsets for even and odd rows (odd rows sit half a hex to the right).
+const NEAR = [[[1, 0], [-1, 0], [-1, -1], [0, -1], [-1, 1], [0, 1]], [[1, 0], [-1, 0], [0, -1], [1, -1], [0, 1], [1, 1]]];
 export function neighbours(q, r, n) {
-  const odd = r & 1;
-  const d = odd ? [[1, 0], [-1, 0], [0, -1], [1, -1], [0, 1], [1, 1]] : [[1, 0], [-1, 0], [-1, -1], [0, -1], [-1, 1], [0, 1]];
-  return d.map(([dq, dr]) => [q + dq, r + dr]).filter(([a, b]) => a >= 0 && b >= 0 && a < n && b < n);
+  const out = [];
+  for (const [dq, dr] of NEAR[r & 1]) {
+    const a = q + dq, b = r + dr;
+    if (a >= 0 && b >= 0 && a < n && b < n) out.push([a, b]);
+  }
+  return out;
 }
 
 /* ---------- terrain rules per planet type ---------- */
@@ -303,6 +319,15 @@ function classify(type, h, m, t, v) {
 }
 const WATER = new Set(['deep', 'water', 'lake', 'lava', 'sludge', 'ice']);
 const HIGH = new Set(['mountain', 'peak', 'mesa']);
+const land = x => !WATER.has(x.terrain);
+const flat = x => land(x) && !HIGH.has(x.terrain);
+const anywhere = () => true;
+// Where each point feature may be placed.
+const PLACE_RULES = {
+  city: flat, hive: x => x.terrain === 'sprawl' || flat(x), ruins: land, tomb: flat,
+  volcano: x => HIGH.has(x.terrain) || x.h > 0.6, crater: land, oasis: x => x.terrain === 'desert' || x.terrain === 'dunes',
+  station: anywhere, storm: anywhere, outpost: flat,
+};
 
 /**
  * Generate a planet map.
@@ -319,8 +344,8 @@ export function generatePlanet(planet) {
   const heightN = fbm(r, bw, bw, 3 * k), moistN = fbm(r, bw, bw, 2 * k), varN = fbm(r, bw, bw, 5 * k);
   // Distance from the star sets the base temperature: inner orbits hot, outer orbits cold.
   const orbit = Math.max(1, planet.orbit || 3);
-  const baseT = Math.max(0, Math.min(1, 1.02 - (orbit - 1) * 0.15));
-  const interest = Math.max(0.15, Math.min(1.9, 1 + 0.4 * bell(r))); // some planets end up plain
+  const baseT = clamp(1.02 - (orbit - 1) * 0.15, 0, 1);
+  const interest = clamp(1 + 0.4 * bell(r), 0.15, 1.9); // some planets end up plain
 
   const tiles = [];
   for (let row = 0; row < n; row++) {
@@ -328,14 +353,12 @@ export function generatePlanet(planet) {
     for (let q = 0; q < n; q++) {
       const [x, y] = hexCenter(q, row);
       let h = heightN(x, y);
-      h = Math.max(0, Math.min(1, (h - 0.5) * 1.9 + 0.5)); // stretch contrast
+      h = clamp((h - 0.5) * 1.9 + 0.5, 0, 1); // stretch contrast
       const m = moistN(x, y), v = varN(x, y);
       const t = baseT - lat * 0.5 - Math.max(0, h - 0.6) * 0.4 + (v - 0.5) * 0.1;
-      let terrain;
-      if (type === 'gas') {
-        const band = Math.floor(((row / n) * 6 + (h - 0.5) * 1.4 + 6) % 4) + 1;
-        terrain = `band${band}`;
-      } else terrain = classify(type, h, m, t, v);
+      const terrain = type === 'gas'
+        ? `band${Math.floor(((row / n) * 6 + (h - 0.5) * 1.4 + 6) % 4) + 1}` // gas giants: wavy cloud bands
+        : classify(type, h, m, t, v);
       tiles.push({ q, r: row, h, m, t, terrain, feature: null });
     }
   }
@@ -351,11 +374,16 @@ export function generatePlanet(planet) {
     if (!starts.length) break;
     let cur = starts[Math.floor(r() * starts.length)];
     const path = [[cur.q, cur.r]];
-    const seen = new Set([`${cur.q},${cur.r}`]);
+    const seen = new Set([cur]);
     for (let step = 0; step < n * 2; step++) {
-      const next = neighbours(cur.q, cur.r, n).map(([a, b]) => at(a, b)).filter(x => !seen.has(`${x.q},${x.r}`)).sort((a, b) => a.h - b.h)[0];
+      // Flow to the lowest neighbour not visited yet (the first one wins a tie).
+      let next = null;
+      for (const [a, b] of neighbours(cur.q, cur.r, n)) {
+        const x = at(a, b);
+        if (!seen.has(x) && (!next || x.h < next.h)) next = x;
+      }
       if (!next) break;
-      path.push([next.q, next.r]); seen.add(`${next.q},${next.r}`);
+      path.push([next.q, next.r]); seen.add(next);
       if (WATER.has(next.terrain)) break;
       if (next.h >= cur.h && step > 2) { next.terrain = 'lake'; break; } // pooled in a dip
       cur = next;
@@ -372,35 +400,32 @@ export function generatePlanet(planet) {
   }
 
   // Point features.
+  let featureCount = 0;
   const place = (kind, ok) => {
     const cands = tiles.filter(x => !x.feature && ok(x));
     if (!cands.length) return;
     const c = cands[Math.floor(r() * cands.length)];
-    c.feature = kind;
+    c.feature = kind; featureCount++;
     if (kind === 'volcano') neighbours(c.q, c.r, n).forEach(([a, b]) => { if (r() < 0.35) at(a, b).terrain = 'lava'; });
     if (kind === 'oasis') { c.terrain = 'grass'; neighbours(c.q, c.r, n).forEach(([a, b]) => { if (r() < 0.5) at(a, b).terrain = 'grass'; }); }
-  };
-  const land = x => !WATER.has(x.terrain);
-  const flat = x => land(x) && !HIGH.has(x.terrain);
-  const rules = {
-    city: flat, hive: x => x.terrain === 'sprawl' || flat(x), ruins: land, tomb: x => flat(x),
-    volcano: x => HIGH.has(x.terrain) || x.h > 0.6, crater: land, oasis: x => ['desert', 'dunes'].includes(x.terrain),
-    station: () => true, storm: () => true, outpost: flat,
   };
   for (const [kind, mean] of Object.entries(means)) {
     if (!FEATURES[kind]) continue;
     const k = countFor(r, mean, scale);
-    for (let i = 0; i < k; i++) place(kind, rules[kind] || land);
+    for (let i = 0; i < k; i++) place(kind, PLACE_RULES[kind]);
   }
   // Tiny maps and capitals always get something worth fighting over.
-  const top = Object.entries(means).filter(([k]) => FEATURES[k]).sort((a, b) => b[1] - a[1])[0]?.[0];
   if (n <= 8) {
-    for (let i = 0; i < 3 && tiles.filter(x => x.feature).length < 2; i++) place(top, rules[top] || land);
-    for (let i = 0; i < 3 && tiles.filter(x => x.feature).length < 2; i++) place(tiles.some(land) ? 'ruins' : 'station', () => true);
+    // This planet type's most common feature (the first listed wins a tie).
+    let top = null;
+    for (const [k, mean] of Object.entries(means)) if (FEATURES[k] && (!top || mean > means[top])) top = k;
+    for (let i = 0; i < 3 && featureCount < 2; i++) place(top, PLACE_RULES[top]);
+    const spare = tiles.some(land) ? 'ruins' : 'station';
+    for (let i = 0; i < 3 && featureCount < 2; i++) place(spare, anywhere);
   }
   if (planet.capital) {
-    const seat = type === 'tomb' ? 'tomb' : type === 'hive' ? 'hive' : 'city';
-    if (FEATURES[seat] && !tiles.some(x => x.feature === seat)) place(seat, rules[seat] || land);
+    const seat = type === 'tomb' || type === 'hive' ? type : 'city';
+    if (!tiles.some(x => x.feature === seat)) place(seat, PLACE_RULES[seat]);
   }
   if (SEATS[planet.seat]) {
     const objectives = applySeat(tiles, n, planet, rngFrom(`${planet.id}|seat|${planet.seat}|${n}`), (x, y) => moistN(x, y) * 0.6 + varN(x, y) * 0.4);
@@ -425,12 +450,8 @@ const hexD = (q, r) => {
   const i = r * 256 + q;
   return HEXD_CACHE[i] ??= hexDRaw(q, r);
 };
-// Edge k runs from vertex k to k+1: 0 E, 1 SE, 2 SW, 3 W, 4 NW, 5 NE.
-function neighbourDir(q, r, k) {
-  const odd = r & 1;
-  const d = odd ? [[1, 0], [1, 1], [0, 1], [-1, 0], [0, -1], [1, -1]] : [[1, 0], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1]];
-  return [q + d[k][0], r + d[k][1]];
-}
+// Edge k runs from vertex k to k+1: 0 E, 1 SE, 2 SW, 3 W, 4 NW, 5 NE. The neighbour across each edge, for even and odd rows:
+const ACROSS = [[[1, 0], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1]], [[1, 0], [1, 1], [0, 1], [-1, 0], [0, -1], [1, -1]]];
 function edgeDRaw(q, r, k) {
   const [cx, cy] = hexCenter(q, r), a = HEX_VERTS[k], b = HEX_VERTS[(k + 1) % 6];
   return `M${(cx + a[0]).toFixed(2)} ${(cy + a[1]).toFixed(2)}L${(cx + b[0]).toFixed(2)} ${(cy + b[1]).toFixed(2)}`;
@@ -441,17 +462,16 @@ function edgeD(q, r, k) {
   const i = (r * 256 + q) * 6 + k;
   return EDGE_CACHE[i] ??= edgeDRaw(q, r, k);
 }
-/** Outline edges between hexes whose group differs. groupOf(q, r) -> key or null (outside). */
-function borders(n, groupOf, only) {
+/** Outline edges between hexes whose group differs. groupAt[r * n + q] -> key, or null for none. */
+function borders(n, groupAt, only) {
   const out = {};
   for (let r = 0; r < n; r++) for (let q = 0; q < n; q++) {
-    const g = groupOf(q, r);
-    if (only && !only(g)) continue;
+    const g = groupAt[r * n + q];
+    if (!only(g)) continue;
     for (let k = 0; k < 6; k++) {
-      const [nq, nr] = neighbourDir(q, r, k);
+      const nq = q + ACROSS[r & 1][k][0], nr = r + ACROSS[r & 1][k][1];
       const inside = nq >= 0 && nr >= 0 && nq < n && nr < n;
-      const ng = inside ? groupOf(nq, nr) : '__edge';
-      if (ng !== g) (out[g] ||= []).push(edgeD(q, r, k));
+      if (!inside || groupAt[nr * n + nq] !== g) (out[g] ||= []).push(edgeD(q, r, k)); // the map's rim always gets an edge
     }
   }
   return out;
@@ -524,11 +544,11 @@ const WATERISH = new Set(['deep', 'water', 'lake', 'lava', 'sludge']);
  */
 export function planetSVG(map, opts = {}) {
   const n = map.n, b = mapBounds(n);
-  const tile = (q, r) => map.tiles[r * n + q];
-  const groups = {};
-  const relief = [];
+  const groups = {}, relief = [], grid = [];
   for (const t of map.tiles) {
-    (groups[t.terrain] ||= []).push(hexD(t.q, t.r));
+    const hd = hexD(t.q, t.r);
+    (groups[t.terrain] ||= []).push(hd);
+    grid.push(hd);
     const [cx, cy] = hexCenter(t.q, t.r);
     if (t.terrain === 'mountain' || t.terrain === 'mesa' || t.terrain === 'peak') {
       const cap = t.terrain === 'peak' ? `<path d="M${(cx - 2.6).toFixed(1)} ${(cy - 2.4).toFixed(1)}L${(cx - 0.6).toFixed(1)} ${(cy - 6.4).toFixed(1)}L${(cx + 1.6).toFixed(1)} ${(cy - 2.8).toFixed(1)}" fill="#f2ede2" stroke="none"/>` : '';
@@ -545,9 +565,9 @@ export function planetSVG(map, opts = {}) {
     o += `<path d="${d}" fill="${c}" stroke="${c}" stroke-width=".5"/>`;
     if (TEXTURE[k]) o += `<path d="${d}" fill="url(#t-${TEXTURE[k]})"/>`;
   }
-  o += `<path class="hexgrid" d="${map.tiles.map(t => hexD(t.q, t.r)).join('')}"/>`;
+  o += `<path class="hexgrid" d="${grid.join('')}"/>`;
   // coastlines: inked where land meets liquid
-  const coast = borders(n, (q, r) => (WATERISH.has(tile(q, r).terrain) ? 'w' : 'l'), g => g === 'l');
+  const coast = borders(n, map.tiles.map(t => (WATERISH.has(t.terrain) ? 'w' : 'l')), g => g === 'l');
   if (coast.l) o += `<path d="${coast.l.join('')}" fill="none" stroke="#d9cfb8" stroke-opacity=".25" stroke-width="3.2" stroke-linecap="round"/><path d="${coast.l.join('')}" fill="none" stroke="${INK}" stroke-width="1.3" stroke-linecap="round"/>`;
   o += '</g>';
   // rivers
@@ -571,32 +591,33 @@ export function planetSVG(map, opts = {}) {
     // Look each hex's owner up once; the border pass asks for every hex up to seven times.
     const ownerAt = new Array(n * n);
     for (let r = 0; r < n; r++) for (let q = 0; q < n; q++) { const f = terr[`${q},${r}`]; ownerAt[r * n + q] = fac[f] ? f : null; }
-    const edges = borders(n, (q, r) => ownerAt[r * n + q], g => g !== null);
+    const edges = borders(n, ownerAt, g => g !== null);
     for (const [fid, segs] of Object.entries(edges)) {
       o += `<path d="${segs.join('')}" fill="none" stroke="${INK}" stroke-width="3.4" stroke-linecap="round"/><path d="${segs.join('')}" fill="none" stroke="${fac[fid].color}" stroke-width="1.8" stroke-linecap="round"/>`;
     }
     o += '</g>';
   }
   // features
-  const fs = 16 * Math.min(2.2, Math.max(1, n / 24));
+  const fs = 16 * clamp(n / 24, 1, 2.2);
   o += '<g class="features">' + map.tiles.filter(t => t.feature).map(t => {
     const [cx, cy] = hexCenter(t.q, t.r);
     return `<use href="#f-${t.feature}" x="${(cx - fs / 2).toFixed(1)}" y="${(cy - fs / 2).toFixed(1)}" width="${fs.toFixed(1)}" height="${fs.toFixed(1)}"><title>${FEATURES[t.feature].name}</title></use>`;
   }).join('') + '</g>';
   // secondary objectives on capital worlds: numbered badges
   if (map.objectives?.length) {
-    const br = 6 * Math.min(1.8, Math.max(1, n / 24));
+    const br = 6 * clamp(n / 24, 1, 1.8);
     o += '<g class="objectives">' + map.objectives.map(ob => {
       const [cx, cy] = hexCenter(ob.q, ob.r), x = cx + fs * 0.42, y = cy - fs * 0.42;
       return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><title>${ob.n}. ${ob.name}: ${ob.effect}</title><path d="M0 ${-br}L${br} 0L0 ${br}L${-br} 0Z" fill="#1a1206" stroke="#e6c27a" stroke-width="1.2"/><text text-anchor="middle" dy="${(br * 0.38).toFixed(1)}" font-size="${(br * 1.15).toFixed(1)}" font-weight="700" fill="#e6c27a">${ob.n}</text></g>`;
     }).join('') + '</g>';
   }
-  // aged paper + vignette
-  o += `<rect x="0" y="0" width="${b.w.toFixed(1)}" height="${b.h.toFixed(1)}" filter="url(#paper)" style="mix-blend-mode:multiply" opacity=".45" pointer-events="none"/>`;
-  o += `<rect x="0" y="0" width="${b.w.toFixed(1)}" height="${b.h.toFixed(1)}" fill="url(#vignette)" pointer-events="none"/>`;
+  // aged paper + vignette, then the army profile's tint: full-map layers that ignore clicks
+  const cover = attrs => `<rect x="0" y="0" width="${b.w.toFixed(1)}" height="${b.h.toFixed(1)}" ${attrs} pointer-events="none"/>`;
+  o += cover('filter="url(#paper)" style="mix-blend-mode:multiply" opacity=".45"');
+  o += cover('fill="url(#vignette)"');
   if (opts.overlay) {
-    o += `<rect x="0" y="0" width="${b.w.toFixed(1)}" height="${b.h.toFixed(1)}" fill="${opts.overlay.color}" opacity="${opts.overlay.opacity}" style="mix-blend-mode:screen" pointer-events="none"/>`;
-    if (opts.overlay.scan) o += `<rect x="0" y="0" width="${b.w.toFixed(1)}" height="${b.h.toFixed(1)}" fill="url(#scanlines)" opacity=".5" pointer-events="none"/>`;
+    o += cover(`fill="${opts.overlay.color}" opacity="${opts.overlay.opacity}" style="mix-blend-mode:screen"`);
+    if (opts.overlay.scan) o += cover('fill="url(#scanlines)" opacity=".5"');
   }
   o += '</g>';
   if (opts.selected) o += `<path class="hexsel" d="${hexD(opts.selected.q, opts.selected.r)}"/>`;
@@ -608,14 +629,15 @@ export function summary(map, territory = {}) {
   map.tiles.forEach(t => { counts[t.terrain] = (counts[t.terrain] || 0) + 1; if (t.feature) feats[t.feature] = (feats[t.feature] || 0) + 1; });
   for (const [key, fid] of Object.entries(territory)) { const [q, r] = key.split(',').map(Number); if (q < map.n && r < map.n) held[fid] = (held[fid] || 0) + 1; }
   const total = map.tiles.length;
-  const merged = [];
+  // Terrains that share a name (the four cloud bands) are listed once, under the commonest one.
+  const byName = new Map();
   for (const [k, c] of Object.entries(counts).sort((a, b) => b[1] - a[1])) {
-    const name = TERRAIN[k]?.name || k, prev = merged.find(x => x.name === name);
-    if (prev) prev.pct += Math.round((c / total) * 100);
-    else merged.push({ key: k, name, color: TERRAIN[k]?.color, pct: Math.round((c / total) * 100) });
+    const name = TERRAIN[k]?.name || k, pct = Math.round((c / total) * 100), prev = byName.get(name);
+    if (prev) prev.pct += pct;
+    else byName.set(name, { key: k, name, color: TERRAIN[k]?.color, pct });
   }
   return {
-    terrain: merged,
+    terrain: [...byName.values()],
     features: Object.entries(feats).map(([k, c]) => ({ key: k, name: FEATURES[k].name, count: c })),
     rivers: map.rivers.length,
     held: Object.entries(held).map(([fid, c]) => ({ fid, pct: Math.round((c / total) * 100), count: c })).sort((a, b) => b.count - a.count),

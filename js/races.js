@@ -2,6 +2,8 @@
 // Emblems are original line marks on a 24x24 grid.
 // To add a race: copy a line, give it a new id, name, colour and emblem.
 // Optional ship: that race's own fleet-pin drawing (otherwise the army profile's fleet icon is used).
+import { lineSVG } from './icons.js';
+
 export const RACES = [
   { id: 'necrons',   name: 'Necrons',            color: '#3ee88b', emblem: 'M8 2 H16 L19.5 7 L17 22 H7 L4.5 7 Z M8 10 L11 11.5 M16 10 L13 11.5 M12 13.5 V15 M9 18 H15 M10.5 18 V20 M13.5 18 V20', ship: 'M3.5 5 C5 13 8.5 18.5 12 21.5 C15.5 18.5 19 13 20.5 5 C17.5 10.5 15 12.5 12 12.5 C9 12.5 6.5 10.5 3.5 5 Z M12 12.5 V3 M12 7.5 a1.3 1.3 0 1 0 0.01 0' },
   { id: 'imperium',  name: 'Imperium',           color: '#e8b84a', emblem: 'M5 9 A7 7 0 0 1 19 9 M12 2 V0.8 M8 21 V9.5 L12 5.5 L16 9.5 V21 M12 9 V12 M10.5 10.5 H13.5 M5.5 15 H18.5 M5.5 15 V18 M18.5 15 V18 M6.5 21 H17.5', ship: 'M12 1.5 L15 6 V17 L17.5 21 H6.5 L9 17 V6 Z M15 9 H17.5 M15 12.5 H17.5 M9 9 H6.5 M9 12.5 H6.5 M12 11 L13.5 14.5 V17 H10.5 V14.5 Z' },
@@ -16,10 +18,10 @@ export const RACES = [
   { id: 'gsc',       name: 'Genestealer Cults',  color: '#8bc34a', emblem: 'M12 12 m-1 0 a1 1 0 1 1 2 0 a3 3 0 1 1 -6 0 a5 5 0 1 1 10 0 a7 7 0 1 1 -14 0' },
 ];
 
-export const raceById = id => RACES.find(r => r.id === id);
+const BY_ID = new Map(RACES.map(r => [r.id, r]));
+export const raceById = id => BY_ID.get(id);
 
 export function emblem(raceId, size = 18) {
   const r = raceById(raceId);
-  if (!r) return '';
-  return `<svg class="emblem" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${r.emblem}"/></svg>`;
+  return r ? lineSVG('emblem', r.emblem, size) : '';
 }

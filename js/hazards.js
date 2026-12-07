@@ -1,4 +1,6 @@
 // Area graphics for hazard pins: drawn as vector art (no image files), animated gently.
+import { hashRandom as rand } from './planetgen.js';
+
 export const HAZARDS = {
   warp:      { label: 'Warp storm',      tip: 'a raging tear into the warp' },
   ion:       { label: 'Ion storm',       tip: 'crackling energy that scrambles ships' },
@@ -7,14 +9,12 @@ export const HAZARDS = {
 };
 export const DEFAULT_RADIUS = { sector: 130, system: 90 };
 
-// Older pins without a hazard type: guess from the label.
+// Older pins without a hazard type: guess from words in the label (checked in this order), else a warp storm.
+const LABEL_HINTS = [['ion', ['ion']], ['asteroids', ['asteroid', 'rock']], ['rift', ['rift', 'hole', 'grav']]];
 export function hazardType(p) {
   if (HAZARDS[p.hazard]) return p.hazard;
   const l = String(p.label || '').toLowerCase();
-  if (l.includes('ion')) return 'ion';
-  if (l.includes('asteroid') || l.includes('rock')) return 'asteroids';
-  if (l.includes('rift') || l.includes('hole') || l.includes('grav')) return 'rift';
-  return 'warp';
+  return LABEL_HINTS.find(([, words]) => words.some(w => l.includes(w)))?.[0] || 'warp';
 }
 
 export function hazardDefs() {
@@ -30,28 +30,21 @@ export function hazardDefs() {
     <radialGradient id="hz-rift-g"><stop offset="0" stop-color="#000" stop-opacity="1"/><stop offset=".28" stop-color="#05000f" stop-opacity="1"/><stop offset=".36" stop-color="#ffb35a" stop-opacity=".9"/><stop offset=".5" stop-color="#ff5a2a" stop-opacity=".35"/><stop offset="1" stop-color="#2a0a00" stop-opacity="0"/></radialGradient>`;
 }
 
-function rand(seedStr) {
-  let h = 2166136261;
-  for (const c of String(seedStr)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-  return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; };
-}
+// A point at angle a and distance d from the centre, as SVG path text.
+const polar = (a, d) => `${(Math.cos(a) * d).toFixed(1)} ${(Math.sin(a) * d).toFixed(1)}`;
 
 function spiralArm(R, a0) {
   const pts = [];
-  for (let t = 0.08; t <= 1.0001; t += 0.06) {
-    const a = a0 + t * 3.4, r = R * t;
-    pts.push(`${(Math.cos(a) * r).toFixed(1)} ${(Math.sin(a) * r).toFixed(1)}`);
-  }
+  for (let t = 0.08; t <= 1.0001; t += 0.06) pts.push(polar(a0 + t * 3.4, R * t));
   return `M ${pts.join(' L ')}`;
 }
 
 function bolt(r, R) {
-  let a = r() * Math.PI * 2, d = R * 0.15, x = Math.cos(a) * d, y = Math.sin(a) * d;
-  const pts = [`${x.toFixed(1)} ${y.toFixed(1)}`];
+  let a = r() * Math.PI * 2, d = R * 0.15;
+  const pts = [polar(a, d)];
   for (let i = 0; i < 5; i++) {
     a += (r() - 0.5) * 1.2; d += R * 0.15;
-    x = Math.cos(a) * d; y = Math.sin(a) * d;
-    pts.push(`${x.toFixed(1)} ${y.toFixed(1)}`);
+    pts.push(polar(a, d));
   }
   return `M ${pts.join(' L ')}`;
 }
