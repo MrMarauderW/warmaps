@@ -16,9 +16,17 @@ function setJ(path, value) {
   if (path === 'myFaction') { journal.myFaction = value; saveJournal(); return; }
   if (path === 'profileFaction') { J().myFaction = value; saveJournal(); return; }
   const parts = path.split('.');
+  const blocked = new Set(['__proto__', 'constructor', 'prototype']);
+  if (!parts.length || parts.some(p => blocked.has(p))) return;
   let o = J();
-  for (let i = 0; i < parts.length - 1; i++) o = o[parts[i]];
-  o[parts[parts.length - 1]] = value;
+  for (let i = 0; i < parts.length - 1; i++) {
+    const key = parts[i];
+    if (!isObj(o) || !Object.prototype.hasOwnProperty.call(o, key)) return;
+    o = o[key];
+  }
+  const last = parts[parts.length - 1];
+  if (!isObj(o) || blocked.has(last)) return;
+  o[last] = value;
   saveJournal();
 }
 
