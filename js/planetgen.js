@@ -131,10 +131,12 @@ function applySeat(tiles, n, planet, r, noise) {
   const centre = tiles[c * n + c];
   centre.feature = S.centre;
   const big = n >= 16;
-  const spaced = (t, gap) => tiles.every(o => !o.feature || hexDist(o.q, o.r, t.q, t.r) >= gap);
+  // Spacing only needs the hexes that already hold something; checking every hex is slow on big maps.
+  const spaced = (t, gap, taken) => taken.every(o => hexDist(o.q, o.r, t.q, t.r) >= gap);
   const put = (kind, lo, hi) => {
     const gap = n <= 8 ? 1 : 2;
-    const cands = tiles.filter(t => !t.feature && d(t) >= lo && d(t) <= hi && spaced(t, gap));
+    const taken = tiles.filter(o => o.feature);
+    const cands = tiles.filter(t => !t.feature && d(t) >= lo && d(t) <= hi && spaced(t, gap, taken));
     if (!cands.length) return null;
     const t = cands[Math.floor(r() * cands.length)];
     t.feature = kind;
@@ -150,7 +152,8 @@ function applySeat(tiles, n, planet, r, noise) {
   const count = n <= 8 ? 2 : n <= 16 ? 3 : 4;
   const objectives = [];
   for (const id of pool.slice(0, count)) {
-    const spots = tiles.filter(t => t !== centre && !t.obj && d(t) >= 0.25 && d(t) <= 0.95 && tiles.every(o => !o.obj || hexDist(o.q, o.r, t.q, t.r) >= (n <= 8 ? 2 : 3)));
+    const placed = tiles.filter(o => o.obj);
+    const spots = tiles.filter(t => t !== centre && !t.obj && d(t) >= 0.25 && d(t) <= 0.95 && placed.every(o => hexDist(o.q, o.r, t.q, t.r) >= (n <= 8 ? 2 : 3)));
     const pref = spots.filter(t => t.feature);
     const t = (pref.length ? pref : spots)[Math.floor(r() * (pref.length ? pref.length : spots.length))];
     if (!t) continue;
@@ -414,16 +417,29 @@ const HEX_VERTS = Array.from({ length: 6 }, (_, k) => {
   return [Math.cos(a) * HEX, Math.sin(a) * HEX];
 });
 const HEX_PATH = HEX_VERTS.map(([x, y], i) => (i ? `l${(x - HEX_VERTS[i - 1][0]).toFixed(2)} ${(y - HEX_VERTS[i - 1][1]).toFixed(2)}` : '')).join('') + 'z';
-const hexD = (q, r) => { const [cx, cy] = hexCenter(q, r); return `M${(cx + HEX_VERTS[0][0]).toFixed(2)} ${(cy + HEX_VERTS[0][1]).toFixed(2)}${HEX_PATH}`; };
+const hexDRaw = (q, r) => { const [cx, cy] = hexCenter(q, r); return `M${(cx + HEX_VERTS[0][0]).toFixed(2)} ${(cy + HEX_VERTS[0][1]).toFixed(2)}${HEX_PATH}`; };
+// A hex outline depends only on its position, so each one is built once and reused on every redraw.
+const HEXD_CACHE = [];
+const hexD = (q, r) => {
+  if (!(Number.isInteger(q) && Number.isInteger(r) && q >= 0 && r >= 0 && q < 256 && r < 256)) return hexDRaw(q, r);
+  const i = r * 256 + q;
+  return HEXD_CACHE[i] ??= hexDRaw(q, r);
+};
 // Edge k runs from vertex k to k+1: 0 E, 1 SE, 2 SW, 3 W, 4 NW, 5 NE.
 function neighbourDir(q, r, k) {
   const odd = r & 1;
   const d = odd ? [[1, 0], [1, 1], [0, 1], [-1, 0], [0, -1], [1, -1]] : [[1, 0], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1]];
   return [q + d[k][0], r + d[k][1]];
 }
-function edgeD(q, r, k) {
+function edgeDRaw(q, r, k) {
   const [cx, cy] = hexCenter(q, r), a = HEX_VERTS[k], b = HEX_VERTS[(k + 1) % 6];
   return `M${(cx + a[0]).toFixed(2)} ${(cy + a[1]).toFixed(2)}L${(cx + b[0]).toFixed(2)} ${(cy + b[1]).toFixed(2)}`;
+}
+const EDGE_CACHE = [];
+function edgeD(q, r, k) {
+  if (q >= 256 || r >= 256) return edgeDRaw(q, r, k);
+  const i = (r * 256 + q) * 6 + k;
+  return EDGE_CACHE[i] ??= edgeDRaw(q, r, k);
 }
 /** Outline edges between hexes whose group differs. groupOf(q, r) -> key or null (outside). */
 function borders(n, groupOf, only) {
@@ -552,7 +568,10 @@ export function planetSVG(map, opts = {}) {
   if (Object.keys(owned).length) {
     o += '<g class="territory-layer">';
     for (const [fid, paths] of Object.entries(owned)) o += `<path d="${paths.join('')}" fill="url(#terr-${fac[fid].safe})"/>`;
-    const edges = borders(n, (q, r) => (fac[terr[`${q},${r}`]] ? terr[`${q},${r}`] : null), g => g !== null);
+    // Look each hex's owner up once; the border pass asks for every hex up to seven times.
+    const ownerAt = new Array(n * n);
+    for (let r = 0; r < n; r++) for (let q = 0; q < n; q++) { const f = terr[`${q},${r}`]; ownerAt[r * n + q] = fac[f] ? f : null; }
+    const edges = borders(n, (q, r) => ownerAt[r * n + q], g => g !== null);
     for (const [fid, segs] of Object.entries(edges)) {
       o += `<path d="${segs.join('')}" fill="none" stroke="${INK}" stroke-width="3.4" stroke-linecap="round"/><path d="${segs.join('')}" fill="none" stroke="${fac[fid].color}" stroke-width="1.8" stroke-linecap="round"/>`;
     }

@@ -683,6 +683,7 @@ function applyVB() {
   }
 }
 function fit() {
+  flushView();
   let box;
   if (S.level === 'sector') {
     const b = sectorBox(), m = Math.max(b.w, b.h) * 0.04;
@@ -709,6 +710,7 @@ function fit() {
 // On phones, keep a tapped item above the bottom sheet.
 function keepVisible(x, y) {
   if (!isPhone()) return;
+  flushView();
   const r = svg.getBoundingClientRect();
   const visH = r.height - sheetPx();
   const k = S.vb.h / r.height;
@@ -726,6 +728,7 @@ function selPoint(selObj) {
   return [o.x, o.y];
 }
 function zoom(f, cx, cy) {
+  flushView();
   const v = S.vb;
   const nw = clamp(v.w * f, 150, 6000);
   const k = nw / v.w;
@@ -734,14 +737,37 @@ function zoom(f, cx, cy) {
   applyVB();
 }
 function centerOn(x, y) {
+  flushView();
   const v = S.vb;
   S.vb = { ...v, x: x - v.w / 2, y: y - v.h / 2 };
   applyVB();
 }
-function toSvg(e) {
+function clientToSvg(x, y) {
   const p = svg.createSVGPoint();
-  p.x = e.clientX; p.y = e.clientY;
+  p.x = x; p.y = y;
   return p.matrixTransform(svg.getScreenCTM().inverse());
+}
+function toSvg(e) {
+  flushView();
+  return clientToSvg(e.clientX, e.clientY);
+}
+// Pan, pinch and wheel input arrives faster than the screen redraws: keep only the latest and apply it once per frame.
+const viewQ = { frame: 0, pan: null, pinch: null, wheel: null };
+function queueView() {
+  if (!viewQ.frame) viewQ.frame = requestAnimationFrame(runView);
+}
+function runView() {
+  if (viewQ.frame) cancelAnimationFrame(viewQ.frame);
+  viewQ.frame = 0;
+  const { pan, pinch: pz, wheel } = viewQ;
+  viewQ.pan = viewQ.pinch = viewQ.wheel = null;
+  if (pan) { S.vb = pan; applyVB(); }
+  if (pz) { const c = clientToSvg(pz.x, pz.y); zoom(pz.w / S.vb.w, c.x, c.y); }
+  if (wheel) { const c = clientToSvg(wheel.x, wheel.y); zoom(wheel.f, c.x, c.y); }
+}
+// Apply any queued view change now, so reads of the map's coordinates are current.
+function flushView() {
+  if (viewQ.frame) runView();
 }
 
 function goSystem(id, { keepSel = false } = {}) {
@@ -2093,7 +2119,7 @@ async function ensureAccess() {
       const slug = S.slug;
       await loadIndex();
       if (S.index.length) await loadCampaign(S.index.some(c => c.slug === slug) ? slug : pickSlug());
-    } catch { /* keep current copy */ }
+    } catch (e) { console.warn('Reload before editing failed; keeping the current copy', e); }
     if (S.loadError) { render(); toast(`${S.loadError} Editing stays off until it loads.`); return false; }
   }
   return true;
@@ -2268,6 +2294,7 @@ const pointers = new Map();
 let pinch = null;
 
 svg.addEventListener('pointerdown', e => {
+  flushView();
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
@@ -2282,7 +2309,8 @@ svg.addEventListener('pointerdown', e => {
   if (S.edit && S.tool === 'paint' && S.level === 'planet') {
     drag.mode = 'paint'; snapshot(); drag.snap = true; drag.painted = paintAt(toSvg(e));
   }
-  svg.setPointerCapture(e.pointerId);
+  // Can throw if the pointer was already released (or on some pens and synthetic events); the drag still works without it.
+  try { svg.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
 });
 
 svg.addEventListener('pointermove', e => {
@@ -2290,11 +2318,7 @@ svg.addEventListener('pointermove', e => {
   if (pinch && pointers.size === 2) {
     const [a, b] = [...pointers.values()];
     const d = Math.hypot(a.x - b.x, a.y - b.y);
-    if (d > 0) {
-      const p = svg.createSVGPoint(); p.x = (a.x + b.x) / 2; p.y = (a.y + b.y) / 2;
-      const c = p.matrixTransform(svg.getScreenCTM().inverse());
-      zoom((pinch.w * pinch.d / d) / S.vb.w, c.x, c.y);
-    }
+    if (d > 0) { viewQ.pinch = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, w: pinch.w * pinch.d / d }; queueView(); }
     return;
   }
   if (!drag) return;
@@ -2303,11 +2327,11 @@ svg.addEventListener('pointermove', e => {
   if (!drag.moved && Math.hypot(dx, dy) < 6) return;
   drag.moved = true;
   if (drag.mode === 'pan') {
-    const r = svg.getBoundingClientRect();
-    const k = Math.max(drag.vb0.w / r.width, drag.vb0.h / r.height);
-    S.vb = { ...drag.vb0, x: drag.vb0.x - dx * k, y: drag.vb0.y - dy * k };
-    applyVB();
-    svg.classList.add('panning');
+    if (!drag.k) { const r = svg.getBoundingClientRect(); drag.k = Math.max(drag.vb0.w / r.width, drag.vb0.h / r.height); }
+    const k = drag.k;
+    viewQ.pan = { ...drag.vb0, x: drag.vb0.x - dx * k, y: drag.vb0.y - dy * k };
+    queueView();
+    if (!drag.panning) { drag.panning = true; svg.classList.add('panning'); }
     return;
   }
   const pt = toSvg(e);
@@ -2450,10 +2474,27 @@ function handleClick(t, pt) {
   select({ kind, id, sys: S.systemId });
 }
 
+// A mouse wheel notch zooms one step. A trackpad pinch (sent as Ctrl+wheel) sends many small deltas, so it zooms in proportion.
+// Firefox can report deltas in lines or pages rather than pixels.
+function queueWheelZoom(f, x, y) {
+  viewQ.wheel = { f: (viewQ.wheel?.f || 1) * f, x, y };
+  queueView();
+}
 svg.addEventListener('wheel', e => {
   e.preventDefault();
-  const pt = toSvg(e);
-  zoom(e.deltaY > 0 ? 1.15 : 1 / 1.15, pt.x, pt.y);
+  if (!e.deltaY) return; // a sideways scroll shouldn't zoom
+  const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 800 : 1);
+  const f = e.ctrlKey ? clamp(Math.exp(px / 100), 1 / 1.15, 1.15) : px > 0 ? 1.15 : 1 / 1.15;
+  queueWheelZoom(f, e.clientX, e.clientY);
+}, { passive: false });
+// Safari on Mac sends trackpad pinches as gesture events instead; without this it zooms the whole page.
+let gestureScale = 1;
+svg.addEventListener('gesturestart', e => { e.preventDefault(); gestureScale = 1; }, { passive: false });
+svg.addEventListener('gesturechange', e => {
+  e.preventDefault();
+  if (pointers.size > 1 || !e.scale) return; // touch pinches are handled by the pointer events
+  queueWheelZoom(gestureScale / e.scale, e.clientX, e.clientY);
+  gestureScale = e.scale;
 }, { passive: false });
 
 /* ---------- events: chrome ---------- */

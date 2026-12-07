@@ -27,7 +27,7 @@ async function req(token, method, url, body) {
     throw new GhError(e.name === 'AbortError' ? 'GitHub took too long to answer' : 'Failed to fetch', 0);
   } finally { clearTimeout(timer); }
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new GhError(json.message || res.statusText, res.status);
+  if (!res.ok) throw new GhError(json.message || res.statusText || `HTTP ${res.status}`, res.status);
   return json;
 }
 
@@ -80,6 +80,8 @@ export async function getHead(token, d) {
 export async function apiGet(token, d, path, ref) {
   try {
     const j = await req(token, 'GET', `${R(d)}/contents/${enc(path)}?ref=${encodeURIComponent(ref || d.branch)}`);
+    // Files over 1 MB come back without their content; fetch those by blob instead.
+    if (j.encoding !== 'base64' && j.sha) return JSON.parse(b64decode((await req(token, 'GET', `${R(d)}/git/blobs/${j.sha}`)).content));
     return JSON.parse(b64decode(j.content));
   } catch (e) {
     if (e.status === 404) return null;
@@ -130,11 +132,18 @@ export async function commitFiles(token, d, files, message, parent) {
 
 /* ---------- "Log in with GitHub" (device flow through the login helper) ---------- */
 async function proxyPost(proxy, path, body) {
-  const res = await fetch(proxy.replace(/\/$/, '') + path, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-  });
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+  let res;
+  try {
+    res = await fetch(proxy.replace(/\/$/, '') + path, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal,
+    });
+  } catch (e) {
+    throw new GhError(e.name === 'AbortError' ? 'The login helper took too long to answer' : "Couldn't reach the login helper. Check your connection and try again.", 0);
+  } finally { clearTimeout(timer); }
   const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw new GhError(j.error_description || j.message || res.statusText, res.status);
+  if (!res.ok) throw new GhError(j.error_description || j.message || res.statusText || `HTTP ${res.status}`, res.status);
   return j;
 }
 export function deviceStart(auth) {
@@ -144,7 +153,12 @@ export async function devicePoll(auth, start, signal) {
   let wait = (start.interval || 5) * 1000;
   const until = Date.now() + (start.expires_in || 900) * 1000;
   while (Date.now() < until) {
-    await new Promise(r => setTimeout(r, wait));
+    // Wake early when cancelled, so closing the dialog stops polling at once.
+    await new Promise(r => {
+      const done = () => { clearTimeout(t); signal?.removeEventListener('abort', done); r(); };
+      const t = setTimeout(done, wait);
+      signal?.addEventListener('abort', done);
+    });
     if (signal?.aborted) throw new GhError('Cancelled', 0);
     const j = await proxyPost(auth.proxy, '/login/oauth/access_token', {
       client_id: auth.clientId, device_code: start.device_code,
