@@ -40,6 +40,10 @@ The panel on the right has three tabs:
 
 Battle sizes come from points played: Skirmish (500), Battle (1000), Decisive (1500), Invasion (2000 or more).
 
+## Follow the timeline
+
+Press **Timeline** in the top bar to see where the campaign stands. It opens a line through the warp: it starts at the flag where the campaign began, passes every battle won and every event the GM marked, and ends at **Now**. Each stop has an Imperial date like *523.021.M42* (year fraction, year, millennium) and a few lines of what happened. Scroll sideways with the mouse wheel, click a place to jump to it on the map, and press Esc to go back.
+
 ## Pick your army and keep a journal
 
 **Army:** choose *Imperium*, *Necron* or *Drukhari* from **Army** in the top bar. It changes the look of the whole site (colours, frames, animations) and the style of your journal. It changes only your view; the campaign stays the same for everyone.

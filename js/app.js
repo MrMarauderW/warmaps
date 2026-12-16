@@ -9,8 +9,9 @@ import { castData, chan, journalKey, loadJournal, openStory } from './journal.js
 import { applyVB, fit, onZoomRedraw, setSheet, zoom } from './view.js';
 import { renderMap } from './render-map.js';
 import { renderToolbar, renderTop, TOOLS } from './render-bars.js';
-import { renderPanel, toggleStory } from './render-panel.js';
+import { renderPanel, toggleStory, toggleTimeline } from './render-panel.js';
 import { render } from './render.js';
+import { startWarp } from './warp.js';
 import { goPlanet, goSector, goSystem, select } from './nav.js';
 import { deleteItem, redo, undo } from './edit.js';
 import { discardChanges, loadCampaign, loadIndex, openCampaign, pickSlug, save } from './campaign.js';
@@ -29,6 +30,8 @@ function applyTheme(id, { announce = false } = {}) {
   t.innerHTML = themeIds.map(k => `<option value="${k}" ${k === themeId() ? 'selected' : ''} title="${esc(THEMES[k].tip)}">${esc(THEMES[k].name)}</option>`).join('');
   t.title = `Your army: ${THEMES[themeId()].tip}. Changes the look and your Story journal, only for you.`;
   if (D()) render();
+  // Each army has its own warp behind the timeline.
+  if (S.timelineOpen) startWarp($('#warp'));
   if (announce) toast(`Army set to ${THEMES[themeId()].name}. This changes only your view; the campaign is the same for everyone.`);
 }
 
@@ -153,6 +156,7 @@ document.addEventListener('keydown', e => {
   const ae = document.activeElement;
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(ae?.tagName);
   const textEntry = typing && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && /^(text|search|number|date|)$/.test(ae.type)));
+  if (e.key === 'Escape' && S.timelineOpen && !$('#dlg').open && (!typing || $('#timeline-view').contains(ae))) { toggleTimeline(false); $('#btn-timeline').focus(); return; }
   if (e.key === 'Escape' && S.storyOpen && !$('#dlg').open && (!typing || $('#story-drawer').contains(ae))) { toggleStory(false); $('#btn-story').focus(); return; }
   const k = e.key.toLowerCase();
   // Ctrl+S works from any field: the field's edit is committed first. Text fields keep their own Ctrl+Z/Y.
@@ -164,7 +168,7 @@ document.addEventListener('keydown', e => {
   }
   // Escape leaves a side-panel field, so the map shortcuts work again.
   if (S.edit && typing && k === 'escape' && !$('#dlg').open && $('#panel').contains(ae)) { ae.blur(); return; }
-  if (!S.edit && !typing && !$('#dlg').open && k === 'escape' && !S.storyOpen) {
+  if (!S.edit && !typing && !$('#dlg').open && k === 'escape' && !S.storyOpen && !S.timelineOpen) {
     if (S.level === 'planet') goSystem(S.systemId); else if (S.level === 'system') goSector(); else if (S.sel) select(null);
     return;
   }
@@ -184,6 +188,17 @@ window.addEventListener('resize', applyVB);
 /* ---------- story drawer and army choice ---------- */
 $('#btn-story').addEventListener('click', () => toggleStory());
 $('#drawer-close').addEventListener('click', () => toggleStory(false));
+$('#btn-timeline').addEventListener('click', () => toggleTimeline());
+// On the timeline the mouse wheel scrolls along the line (sideways), except inside a text box or list.
+$('#timeline-panel').addEventListener('wheel', e => {
+  const sc = e.target.closest('.tlv-scroll');
+  if (!sc || e.ctrlKey || e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.target.closest('textarea, select')) return;
+  // Over a card that doesn't fit the screen (tall edit-mode cards on a small screen), the wheel scrolls up and down.
+  if (sc.scrollHeight > sc.clientHeight + 1 && e.target.closest('.tlv-card')) return;
+  e.preventDefault();
+  // Firefox can report the wheel in lines or pages instead of pixels.
+  sc.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? sc.clientWidth : 1);
+}, { passive: false });
 $('#drawer-pop').addEventListener('click', () => { toggleStory(false); openStory(); });
 $('#theme').addEventListener('change', e => applyTheme(e.target.value, { announce: true }));
 applyTheme(store.get('warmaps.theme') || 'original');
