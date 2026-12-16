@@ -460,6 +460,7 @@ main { position: relative; }
 .tlv-track { list-style: none; margin: 0; padding: 0 220px 0 120px; display: flex; min-height: 100%; min-width: max-content; position: relative; }
 .tlv-track::before { content: ''; position: absolute; left: 60px; right: 0; top: 50%; height: 2px; transform: translateY(-1px);
   background: linear-gradient(90deg, transparent, var(--accent) 40px, var(--accent) calc(100% - 260px), transparent);
+  box-shadow: 0 0 10px var(--accent), 0 0 24px var(--accent);
   box-shadow: 0 0 10px var(--accent), 0 0 24px color-mix(in srgb, var(--accent) 50%, transparent); }
 .tlv-item { flex: 0 0 170px; display: grid; grid-template-rows: 1fr auto 1fr; align-items: center; justify-items: center; position: relative; min-height: 460px; }
 .tlv-node { grid-row: 2; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; position: relative; z-index: 1;
@@ -494,3 +495,14 @@ main { position: relative; }
 .tlv-future { flex: 0 0 260px; display: flex; align-items: center; padding-left: 40px; }
 .tlv-future span { font-style: italic; color: #cfc6f0; text-shadow: 0 0 8px var(--accent); transform: translateY(-26px); white-space: nowrap; }
 body.timeline-open #zoomctl, body.timeline-open #hint { visibility: hidden; }
+/* Big and ultrawide screens: slightly larger cards and text so the line doesn't look lost. */
+@media (min-width: 2400px) and (min-height: 1200px) {
+  .tlv-item { flex-basis: 200px; min-height: 560px; }
+  .tlv-card { width: 340px; margin: 0 -70px; padding: 12px 14px; }
+  .tlv-card h3 { font-size: 18px; }
+  .tlv-lore { font-size: 15px; }
+  .tlv-kicker, .tlv-meta { font-size: 13px; }
+  .tlv-head h2 { font-size: 26px; }
+}
+/* Safari before 15.4 and older browsers: no scrollbar-color, so keep the default scrollbar visible. */
+.tlv-scroll { -webkit-overflow-scrolling: touch; }

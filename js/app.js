@@ -11,6 +11,7 @@ import { renderMap } from './render-map.js';
 import { renderToolbar, renderTop, TOOLS } from './render-bars.js';
 import { renderPanel, toggleStory, toggleTimeline } from './render-panel.js';
 import { render } from './render.js';
+import { startWarp } from './warp.js';
 import { goPlanet, goSector, goSystem, select } from './nav.js';
 import { deleteItem, redo, undo } from './edit.js';
 import { discardChanges, loadCampaign, loadIndex, openCampaign, pickSlug, save } from './campaign.js';
@@ -29,6 +30,8 @@ function applyTheme(id, { announce = false } = {}) {
   t.innerHTML = themeIds.map(k => `<option value="${k}" ${k === themeId() ? 'selected' : ''} title="${esc(THEMES[k].tip)}">${esc(THEMES[k].name)}</option>`).join('');
   t.title = `Your army: ${THEMES[themeId()].tip}. Changes the look and your Story journal, only for you.`;
   if (D()) render();
+  // Each army has its own warp behind the timeline.
+  if (S.timelineOpen) startWarp($('#warp'));
   if (announce) toast(`Army set to ${THEMES[themeId()].name}. This changes only your view; the campaign is the same for everyone.`);
 }
 
@@ -191,7 +194,8 @@ $('#timeline-panel').addEventListener('wheel', e => {
   const sc = e.target.closest('.tlv-scroll');
   if (!sc || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.target.closest('textarea, select')) return;
   e.preventDefault();
-  sc.scrollLeft += e.deltaY;
+  // Firefox can report the wheel in lines or pages instead of pixels.
+  sc.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? sc.clientWidth : 1);
 }, { passive: false });
 $('#drawer-pop').addEventListener('click', () => { toggleStory(false); openStory(); });
 $('#theme').addEventListener('change', e => applyTheme(e.target.value, { announce: true }));

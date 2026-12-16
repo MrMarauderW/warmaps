@@ -86,7 +86,7 @@ A planet with a `seat` (`imperium`, `necrons` or `drukhari`) is a capital. `appl
 
 ## The timeline
 
-The Timeline button opens a full view over the map: one line, left to right, with an animated warp behind it (`js/warp.js`, a canvas that runs only while the view is open, and draws a still frame for reduced motion). It is campaign data, saved to GitHub, and the same for everyone.
+The Timeline button opens a full view over the map: one line, left to right, with an animated warp behind it, different for each army profile (Imperium: the Astronomican's golden beacon; Necron: a green dimensional corridor; Drukhari: the Webway) (`js/warp.js`, a canvas that runs only while the view is open, and draws a still frame for reduced motion). It is campaign data, saved to GitHub, and the same for everyone.
 
 - What shows: the start flag, battles that were won (a battle's `timeline` can be `show` or `hide` to override), pins with `timeline: true`, and the ending `meta.ended` if set.
 - Dates are Imperial, stored as text like `523.021.M42` in `era`. Entries sort by date; an undated battle sits right after the battle played before it in real life. The start's date is `meta.start.era`, or a little before the first dated entry.
