@@ -16,7 +16,7 @@ const STYLES = {
     vortex: ['#e8b84a', '#8a2a10'], ring: 'halo', ringColor: '#ffd27a', core: ['#fffbe8ee', '#ffcf6a66'], rays: 4, embers: 70 },
   necron: { bg: ['#0a3a1f', '#04160c', '#010302'], palette: ['#46f08a', '#7dffb0', '#1fd6c0', '#d8fff0'],
     vortex: ['#46f08a', '#0f7a4a'], ring: 'hex', ringColor: '#46f08a', core: ['#d8fff0cc', '#46f08a55'], spokes: 12, scan: true, cap: 'butt' },
-  drukhari: { bg: ['#3a0f3f', '#16061f', '#040106'], palette: ['#c06cff', '#ff4f7a', '#ff8ad8', '#7a2cff', '#ffffff'],
+  drukhari: { bg: ['#3a0f3f', '#16061f', '#040106'], palette: ['#c06cff', '#ff4f7a', '#ff8ad8', '#7a2cff', '#e6c2ff'],
     vortex: ['#c06cff', '#8a0f3a'], ring: 'thorn', ringColor: '#ff6fb0', core: ['#ffd6f5cc', '#c06cff55'], twist: 1.8 },
 };
 const BANDS = [{ a: 0.35, w: 1 }, { a: 0.65, w: 1.8 }, { a: 1, w: 2.8 }]; // far, middle, near

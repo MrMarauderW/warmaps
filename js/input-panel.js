@@ -37,6 +37,19 @@ const panel = $('#panel');
 const onPanels = (ev, fn) => [panel, $('#story-panel'), $('#timeline-panel')].forEach(el => el.addEventListener(ev, fn));
 
 // Attach the side panel's input handlers (once, at start-up).
+// Leaving a text box fires "change" while the mouse button is still down on whatever was clicked next.
+// Redrawing then would replace that button before its click lands, so the redraw waits for the click.
+let pointerDown = false;
+addEventListener('pointerdown', () => { pointerDown = true; }, true);
+addEventListener('pointerup', () => { setTimeout(() => { pointerDown = false; }, 0); }, true);
+function redrawAfterClick() {
+  if (!pointerDown) { renderPanel(); return; }
+  let done = false;
+  const go = () => { if (!done) { done = true; setTimeout(renderPanel, 0); } };
+  addEventListener('click', go, { once: true });
+  addEventListener('pointerup', () => setTimeout(go, 50), { once: true });
+}
+
 export function wirePanelInput() {
   onPanels('input', e => {
     const el = e.target;
@@ -92,10 +105,14 @@ export function wirePanelInput() {
       val = clean;
     }
     // These change how the panel itself looks, so it is redrawn; for other fields it stays as typed.
-    const reshapes = ['controller', 'color', 'hazard', 'icon', 'type', 'seat', 'timeline', 'era', 'lore'].includes(key) || t === 'start' || t === 'ended';
+    // On the timeline only a new date or a shown/hidden change moves cards; text boxes already show what was typed.
+    const inTimeline = !!el.closest('#timeline-panel');
+    const reshapes = inTimeline ? key === 'era' || key === 'timeline'
+      : ['controller', 'color', 'hazard', 'icon', 'type', 'seat', 'timeline', 'era'].includes(key);
     const pre = S.liveSnap; S.liveSnap = null;
     mutate(`Edit ${t === 'start' ? 'campaign start' : objName(t)}`, d => {
-      if (t === 'start' && !d.meta.start) d.meta.start = { era: '', title: '', lore: '' };
+      // Only the field being edited is added, so two editors' changes to the start merge cleanly.
+      if (t === 'start' && !d.meta.start) d.meta.start = {};
       const o = targetObj(d, t);
       if (!o) return;
       if (key === 'controller' && (o.controller || '') !== val) addLog(d, `${o.name}: ${fName(o.controller)} → ${fName(val)} (changed by hand, not by a battle)`);
@@ -109,7 +126,8 @@ export function wirePanelInput() {
       if (key === 'timeline') { if (val && val !== 'hide') { if (!o.era) o.era = nextEra(d); } if (!val) delete o.timeline; }
       // A capital's army decides its unique layout; "Not a capital" clears both.
       if (key === 'seat') { if (val) o.capital = true; else { delete o.capital; delete o.seat; } }
-    }, { pre, panel: reshapes });
+    }, { pre, panel: reshapes && !inTimeline });
+    if (reshapes && inTimeline) redrawAfterClick();
     if (key === 'type' && S.level === 'planet' && !hasGround(curPlanet())) goSystem(S.systemId);
   });
   onPanels('input', e => {
@@ -139,7 +157,12 @@ export function wirePanelInput() {
     if (b.dataset.retry !== undefined) { location.reload(); return; }
     if (b.dataset.eraRoll !== undefined) { const f = b.closest('form'); if (f) f.era.value = nextEra(D()); return; }
     if (b.dataset.tlOff) { const id = b.dataset.tlOff; mutate('Take pin off timeline', d => { const p = d.pins.find(x => x.id === id); if (p) delete p.timeline; }); return; }
-    if (b.dataset.tlFill !== undefined) { mutate('Date the undated battles', d => fillEras(timelineEntries(d))); return; }
+    if (b.dataset.tlFill !== undefined) { mutate('Date the undated battles', d => fillEras(timelineEntries(d, true))); return; }
+    if (b.dataset.tlJump) {
+      const sc = $('#timeline-panel .tlv-scroll');
+      if (sc) sc.scrollTo({ left: b.dataset.tlJump === 'start' ? 0 : sc.scrollWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      return;
+    }
     if (b.id === 'timeline-close') { toggleTimeline(false); $('#btn-timeline').focus(); return; }
     if (b.dataset.tlEnd !== undefined) {
       mutate('End the campaign', d => { d.meta.ended = { era: nextEra(d), title: 'The campaign ends', notes: '' }; addLog(d, 'The campaign was declared over'); });

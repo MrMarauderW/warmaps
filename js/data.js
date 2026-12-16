@@ -16,10 +16,10 @@ function sanitize(d) {
   d.meta.name = cleanText(d.meta.name) || 'Untitled campaign';
   d.meta.subtitle = cleanText(d.meta.subtitle);
   // The campaign's end on the timeline, once the GM calls it.
-  if (isObj(d.meta.ended)) d.meta.ended = { era: cleanEra(d.meta.ended.era), title: cleanText(d.meta.ended.title), notes: cleanText(d.meta.ended.notes) };
+  if (isObj(d.meta.ended)) d.meta.ended = { era: cleanEra(d.meta.ended.era), title: plain(d.meta.ended.title), notes: plain(d.meta.ended.notes) };
   else delete d.meta.ended;
   // The campaign's start on the timeline, once the GM gives it a date, a title or flavour text.
-  if (isObj(d.meta.start)) d.meta.start = { era: cleanEra(d.meta.start.era), title: cleanText(d.meta.start.title), lore: cleanText(d.meta.start.lore) };
+  if (isObj(d.meta.start)) d.meta.start = { era: cleanEra(d.meta.start.era), title: plain(d.meta.start.title), lore: plain(d.meta.start.lore) };
   else delete d.meta.start;
   const list = k => (Array.isArray(d[k]) ? d[k].filter(isObj) : []);
   d.factions = list('factions').map(f => ({ ...f, id: cleanId(f.id) || uid('fac'), name: cleanText(f.name), color: cleanColor(f.color, NEUTRAL), race: raceById(f.race) ? f.race : '' }));
@@ -50,7 +50,7 @@ function sanitize(d) {
     if ('planet' in p) q.planet = cleanId(p.planet);
     if (p.timeline === true) q.timeline = true; else delete q.timeline;
     if (p.era != null) { q.era = cleanEra(p.era); if (!q.era) delete q.era; }
-    if (p.lore != null) { q.lore = cleanText(p.lore); if (!q.lore) delete q.lore; }
+    if (p.lore != null) { q.lore = plain(p.lore); if (!q.lore) delete q.lore; }
     if (p.hazard != null && !(p.hazard in HAZARDS)) delete q.hazard;
     if (p.radius != null) q.radius = clamp(cleanNum(p.radius, 0) || DEFAULT_RADIUS[q.scope === 'sector' ? 'sector' : 'system'], 20, 1500);
     return q;
@@ -62,7 +62,7 @@ function sanitize(d) {
       recordedBy: cleanText(b.recordedBy), editedBy: cleanText(b.editedBy) };
     if (b.points != null) q.points = cleanNum(b.points, 1000);
     if (b.era != null) { q.era = cleanEra(b.era); if (!q.era) delete q.era; }
-    if (b.lore != null) { q.lore = cleanText(b.lore); if (!q.lore) delete q.lore; }
+    if (b.lore != null) { q.lore = plain(b.lore); if (!q.lore) delete q.lore; }
     // Timeline: absent = shown if won, 'show' = always, 'hide' = never.
     if (b.timeline === 'show' || b.timeline === 'hide') q.timeline = b.timeline; else delete q.timeline;
     if (b.size != null) q.size = oneOf(b.size, ['skirmish', 'battle', 'decisive'], 'battle');
@@ -119,6 +119,10 @@ function repair(d) {
 }
 
 // Any campaign file, however old or damaged, in the shape the app expects.
+
+// Timeline text: only real text is kept (an object or list in a hand-edited file would show as "[object Object]").
+const plain = v => (typeof v === 'string' || typeof v === 'number' ? cleanText(v) : '');
+
 export function normalize(d) {
   d = repair(sanitize(d && typeof d === 'object' ? d : {}));
   d.meta = Object.assign({ name: 'Untitled campaign', subtitle: '' }, d.meta);

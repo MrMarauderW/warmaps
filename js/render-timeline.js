@@ -8,7 +8,7 @@ import { eraKey, formatEra } from './era.js';
 import { battleFlavour, endFlavour, pinFlavour, startFlavour } from './flavour.js';
 import { battlePoints, battleSize } from './rules.js';
 import { D, fColor, fName, isRaider, pinPlace, S, sys } from './state.js';
-import { chip, pinIcon } from './ui.js';
+import { pinIcon } from './ui.js';
 
 const BEFORE_ALL = -1e12, UNDATED_PIN = 9e15;
 
@@ -65,48 +65,55 @@ function item({ id = '', cls, side, color, node, era, kicker, title, lore, meta 
     <div class="tlv-card">
       <div class="tlv-kicker">${now ? '<b class="tlv-nowtag">Now</b>' : ''}${era ? `<span class="tlv-date" title="Imperial date">${esc(era)}</span>` : ''}<span>${kicker}</span></div>
       <h3>${title}</h3>
-      ${S.edit ? edit : `<p class="tlv-lore">${esc(lore)}</p>`}
+      ${S.edit ? edit : `<p class="tlv-lore" title="${esc(lore)}">${esc(lore)}</p>`}
       ${meta ? `<div class="tlv-meta">${meta}</div>` : ''}
     </div>
     <span class="tlv-node" aria-hidden="true">${node}</span>
   </li>`;
 }
 
-function battleItem(e, side, now) {
+// A faction's name in its own colour, for the one-line result.
+const fTag = f => `<b style="color:${esc(fColor(f))}">${esc(fName(f))}</b>`;
+
+function battleItem(e, side, now, avoid) {
   const b = e.b, won = b.winner && b.winner !== 'draw';
   const W = won ? b[b.winner] : '', L = won ? b[b.winner === 'attacker' ? 'defender' : 'attacker'] : '';
   const size = battleSize(battlePoints(b)).label;
   const names = { winner: fName(W), loser: fName(L), attacker: fName(b.attacker), defender: fName(b.defender) };
-  const auto = battleFlavour({ ...b, lore: '' }, names, placeOf(b), won && isRaider(W));
-  const result = won ? `${chip(W)} <span class="muted">over</span> ${chip(L)}` : b.winner === 'draw' ? `${chip(b.attacker)} <span class="muted">and</span> ${chip(b.defender)} <span class="muted">drew</span>` : '<span class="muted">no result yet</span>';
+  // The written line; the GM's own text replaces it. Worked out once so neighbours never repeat.
+  const auto = battleFlavour({ ...b, lore: '' }, names, placeOf(b), won && isRaider(W), avoid);
+  const result = won ? `${fTag(W)} <span class="muted">beat</span> ${fTag(L)}` : b.winner === 'draw' ? `${fTag(b.attacker)} <span class="muted">and</span> ${fTag(b.defender)} <span class="muted">drew</span>` : '<span class="muted">no result yet</span>';
+  // The kicker only says what the rest of the card doesn't: an unusual size, or ground that changed hands.
+  const kick = [size === 'Skirmish' || size === 'Invasion' ? size : '', b.change ? `${b.change.name} taken` : ''].filter(Boolean).map(esc).join(' · ');
   const t = `battle:${esc(b.id)}`;
   return item({
     id: b.id, cls: `tlv-battle${e.shown ? '' : ' tlv-hidden'}`, side, now, color: won ? fColor(W) : '',
     node: icon('battle', 16), era: b.era,
-    kicker: `${esc(size)}${b.change ? ` · ${esc(b.change.name)} taken` : ''}`,
+    kicker: `${kick}${e.shown ? '' : '<span class="tlv-hidetag">Hidden from players</span>'}`,
     title: esc(b.title || 'Untitled battle'),
-    lore: battleFlavour(b, names, placeOf(b), won && isRaider(W)),
-    meta: `${result}${placeLink(b) ? ` <span class="muted">at</span> ${placeLink(b)}` : ''}`,
+    lore: b.lore || auto,
+    meta: `<span>${result}</span>${placeLink(b) ? `<span class="muted">·</span>${placeLink(b)}` : ''}`,
     edit: `${eraIn(t, b.era, b.title)}${loreIn(t, 'lore', b.lore, auto, b.title)}
       <select data-target="${t}" data-bind="timeline" aria-label="Show ${esc(b.title)} on the timeline" title="Won battles show by themselves. Draws and unfinished battles show only if you choose Always.">
-        <option value=""${!b.timeline ? ' selected' : ''}>Show if won${e.shown ? '' : ' (hidden now)'}</option>
+        <option value=""${!b.timeline ? ' selected' : ''}>Show if won</option>
         <option value="show"${b.timeline === 'show' ? ' selected' : ''}>Always show</option>
         <option value="hide"${b.timeline === 'hide' ? ' selected' : ''}>Hide</option>
       </select>`,
   });
 }
 
-function pinItem(e, side, now) {
+function pinItem(e, side, now, avoid) {
   const p = e.p, label = p.label || ICONS[p.icon]?.label || 'Event', place = pinPlace(p);
+  const auto = pinFlavour({ ...p, lore: '' }, place, avoid);
   const t = `pin:${esc(p.id)}`;
   return item({
     id: p.id, cls: 'tlv-pin', side, now, color: p.faction ? fColor(p.faction) : '',
     node: pinIcon(p, 16), era: p.era,
-    kicker: `${esc(ICONS[p.icon]?.label || 'Event')}${p.faction ? ` · ${esc(fName(p.faction))}` : ''}`,
+    kicker: esc(ICONS[p.icon]?.label || 'Event'),
     title: esc(label),
-    lore: pinFlavour(p, place),
-    meta: `<a href="#" data-pin="${esc(p.id)}" title="Close the timeline and show this on the map">${esc(place || 'Show on the map')}</a>`,
-    edit: `${eraIn(t, p.era, label)}${loreIn(t, 'lore', p.lore, pinFlavour({ ...p, lore: '' }, place), label)}
+    lore: p.lore || auto,
+    meta: `<a href="#" data-pin="${esc(p.id)}" title="Close the timeline and show this on the map">${esc(place && place !== 'open space' ? place : 'Show on the map')}</a>`,
+    edit: `${eraIn(t, p.era, label)}${loreIn(t, 'lore', p.lore, auto, label)}
       <button class="danger" data-tl-off="${esc(p.id)}" title="Take this off the timeline. The pin stays on the map.">${icon('trash', 13)} Remove</button>`,
   });
 }
@@ -115,10 +122,10 @@ function startItem(d, list) {
   const st = d.meta.start || {}, era = startEra(d, list), title = st.title || 'The campaign begins';
   return item({
     cls: 'tlv-start', side: 'up', node: lineSVG('flag', FLAG, 18), era,
-    kicker: esc(d.meta.title || 'Campaign'),
+    kicker: esc(d.meta.name || 'Campaign'),
     title: esc(title),
-    lore: startFlavour(st, d.meta.title || 'start'),
-    edit: `${eraIn('start', st.era, 'the start')}<input data-target="start" data-bind="title" value="${esc(st.title || '')}" placeholder="The campaign begins" aria-label="Title of the start">${loreIn('start', 'lore', st.lore, startFlavour({}, d.meta.title || 'start'), 'the start')}`,
+    lore: startFlavour(st, d.meta.name || 'start'),
+    edit: `${eraIn('start', st.era, 'the start')}<input data-target="start" data-bind="title" value="${esc(st.title || '')}" placeholder="The campaign begins" aria-label="Title of the start">${loreIn('start', 'lore', st.lore, startFlavour({}, d.meta.name || 'start'), 'the start')}`,
   });
 }
 
@@ -134,29 +141,36 @@ function endItem(end, side) {
 // The GM's tools, above the line.
 function toolbar(d) {
   const off = d.pins.filter(p => !p.timeline);
-  const undated = d.battles.filter(b => !b.era && battleShown(b)).length;
+  const undated = d.battles.filter(b => !b.era).length;
   return `<div class="tlv-tools">
     <select id="tl-addpin" title="Put one of the map's pins on the timeline, at a new Imperial date"><option value="">+ Add a pin to the timeline…</option>${off.map(p => `<option value="${esc(p.id)}">${esc(p.label || ICONS[p.icon]?.label || 'Pin')} (${esc(pinPlace(p) || 'map')})</option>`).join('')}</select>
-    ${undated ? `<button data-tl-fill title="Give each shown battle without an Imperial date one, in the order they appear, a few days to months apart">Date the ${undated} undated battle${undated > 1 ? 's' : ''}</button>` : ''}
+    ${undated ? `<button data-tl-fill title="Give each shown battle without an Imperial date one, in the order they appear, between the dates around them">Date the ${undated} undated battle${undated > 1 ? 's' : ''}</button>` : ''}
     ${d.meta.ended ? '' : '<button data-tl-end title="Close the campaign: an ending goes at the end of the line. You can reopen it later.">End the campaign here</button>'}
-    <span class="muted small">Greyed text is written for you; type over it to use your own. Dimmed battles are hidden from players.</span>
+    <span class="muted small">Greyed text is written for you; type over it to use your own.</span>
   </div>`;
 }
 
 export function panelTimeline() {
   const d = D(), list = timelineEntries(d, S.edit), end = d.meta.ended;
   const shown = list.filter(e => e.shown), last = end ? null : shown[shown.length - 1];
-  const nBattles = shown.filter(e => e.kind === 'battle').length;
+  const nB = shown.filter(e => e.kind === 'battle').length, nE = shown.length - nB;
+  const count = [`${nB} battle${nB === 1 ? '' : 's'}`, nE ? `${nE} event${nE === 1 ? '' : 's'}` : '', end ? 'the campaign is over' : ''].filter(Boolean).join(' · ');
   let h = `<header class="tlv-head">
-    <div><h2>Chronicle of ${esc(d.meta.title || 'the campaign')}</h2>
-    <p class="muted">${nBattles} battle${nBattles === 1 ? '' : 's'} won${end ? ' · the campaign is over' : ''}. Click a place to see it on the map.</p></div>
-    <button id="timeline-close" title="Back to the map (Esc)" aria-label="Close the timeline">&times;</button>
+    <div><h2>Chronicle of ${esc(d.meta.name || 'the campaign')}</h2><p class="muted">${count}</p></div>
+    <div class="row">
+      ${shown.length > 3 ? '<button data-tl-jump="start" title="Back to where the campaign began">&#10229; Start</button><button data-tl-jump="now" title="Jump to the latest entry">Now &#10230;</button>' : ''}
+      <button id="timeline-close" title="Back to the map (Esc)" aria-label="Close the timeline">&times;</button>
+    </div>
   </header>`;
   if (S.edit) h += toolbar(d);
   let n = 1;
-  const items = [startItem(d, list)];
-  for (const e of list) items.push((e.kind === 'battle' ? battleItem : pinItem)(e, n++ % 2 ? 'down' : 'up', e === last));
+  const avoid = new Set(), items = [startItem(d, list)];
+  for (const e of list) {
+    // Only the last few lines are avoided, so a long campaign doesn't run out of lines.
+    if (avoid.size > 4) avoid.delete(avoid.values().next().value);
+    items.push((e.kind === 'battle' ? battleItem : pinItem)(e, n++ % 2 ? 'down' : 'up', e === last, avoid));
+  }
   if (end) items.push(endItem(end, n % 2 ? 'down' : 'up'));
   else items.push(`<li class="tlv-future" aria-hidden="true"><span>${shown.length ? 'The future is unwritten…' : 'No battles won yet. The line grows as the war does.'}</span></li>`);
-  return h + `<div class="tlv-scroll" tabindex="0" aria-label="Timeline, scroll sideways"><ol class="tlv-track">${items.join('')}</ol></div>`;
+  return h + `<div class="tlv-scroll" tabindex="0" aria-label="Timeline, scroll sideways. Click a place to see it on the map."><ol class="tlv-track">${items.join('')}</ol></div>`;
 }

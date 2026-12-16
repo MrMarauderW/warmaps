@@ -192,7 +192,9 @@ $('#btn-timeline').addEventListener('click', () => toggleTimeline());
 // On the timeline the mouse wheel scrolls along the line (sideways), except inside a text box or list.
 $('#timeline-panel').addEventListener('wheel', e => {
   const sc = e.target.closest('.tlv-scroll');
-  if (!sc || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.target.closest('textarea, select')) return;
+  if (!sc || e.ctrlKey || e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.target.closest('textarea, select')) return;
+  // Over a card that doesn't fit the screen (tall edit-mode cards on a small screen), the wheel scrolls up and down.
+  if (sc.scrollHeight > sc.clientHeight + 1 && e.target.closest('.tlv-card')) return;
   e.preventDefault();
   // Firefox can report the wheel in lines or pages instead of pixels.
   sc.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? sc.clientWidth : 1);

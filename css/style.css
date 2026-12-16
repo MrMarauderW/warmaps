@@ -450,11 +450,15 @@ main { position: relative; }
 @keyframes warp-in { from { opacity: 0; transform: scale(1.06); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
 #warp { position: absolute; inset: 0; width: 100%; height: 100%; display: block; contain: strict; }
 #timeline-panel { position: absolute; inset: 0; display: flex; flex-direction: column; }
-.tlv-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 24px 4px; }
+.tlv-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 24px 10px;
+  background: linear-gradient(180deg, rgba(3, 2, 8, .75), rgba(3, 2, 8, 0)); position: relative; z-index: 1; }
+.tlv-head .row { gap: 6px; }
+.tlv-head button { background: #0009; }
 .tlv-head h2 { margin: 0; font-size: 22px; letter-spacing: .08em; text-transform: uppercase; text-shadow: 0 0 12px var(--accent); }
 .tlv-head p { margin: 2px 0 0; }
 #timeline-view .muted { color: #b9b0d6; }
 #timeline-close { font-size: 22px; line-height: 1; padding: 4px 12px; background: #0008; }
+.tlv-tools #tl-addpin { max-width: 360px; }
 .tlv-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 24px; }
 .tlv-scroll { flex: 1; overflow: auto; outline: none; scrollbar-color: var(--accent) transparent; }
 .tlv-track { list-style: none; margin: 0; padding: 0 220px 0 120px; display: flex; min-height: 100%; min-width: max-content; position: relative; }
@@ -482,9 +486,12 @@ main { position: relative; }
 .down .tlv-card { grid-row: 3; align-self: start; margin-top: 22px; }
 .down .tlv-card::after { bottom: 100%; }
 .tlv-kicker { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--c, var(--accent)); display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
-.tlv-card h3 { margin: 2px 0 4px; font-size: 16px; color: #fff; }
-.tlv-lore { margin: 0 0 6px; font-style: italic; font-size: 13px; line-height: 1.45; color: #ddd6f3; }
-.tlv-meta { font-size: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.tlv-card h3 { margin: 2px 0 4px; font-size: 16px; color: #fff; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+.tlv-lore { margin: 0 0 6px; font-style: italic; font-size: 13px; line-height: 1.45; color: #ddd6f3;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; overflow: hidden; overflow-wrap: anywhere; }
+.tlv-meta { font-size: 12px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
+.tlv-meta > span:first-child { white-space: nowrap; }
+.tlv-hidetag { background: #fff2; color: #fff; padding: 0 5px; border-radius: 3px; }
 .tlv-meta a { color: #fff; }
 .tlv-card input, .tlv-card textarea, .tlv-card select { width: 100%; margin: 3px 0; font-size: 12px; }
 .tlv-era-in { font-family: 'Orbitron', 'Chakra Petch', monospace; }
