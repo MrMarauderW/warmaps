@@ -1,6 +1,6 @@
 // Input in the side panel and story drawer: field edits, journal changes, links and buttons.
 import { HAZARDS } from './hazards.js';
-import { $, clamp, cleanId, download, isObj, isPhone } from './util.js';
+import { $, clamp, cleanId, download, isObj } from './util.js';
 import { cleanEra, fillEras, nextEra } from './era.js';
 import { timelineEntries } from './render-timeline.js';
 import { hasGround } from './rules.js';
@@ -92,9 +92,10 @@ export function wirePanelInput() {
       val = clean;
     }
     // These change how the panel itself looks, so it is redrawn; for other fields it stays as typed.
-    const reshapes = ['controller', 'color', 'hazard', 'icon', 'type', 'seat', 'timeline', 'era'].includes(key);
+    const reshapes = ['controller', 'color', 'hazard', 'icon', 'type', 'seat', 'timeline', 'era', 'lore'].includes(key) || t === 'start' || t === 'ended';
     const pre = S.liveSnap; S.liveSnap = null;
-    mutate(`Edit ${objName(t)}`, d => {
+    mutate(`Edit ${t === 'start' ? 'campaign start' : objName(t)}`, d => {
+      if (t === 'start' && !d.meta.start) d.meta.start = { era: '', title: '', lore: '' };
       const o = targetObj(d, t);
       if (!o) return;
       if (key === 'controller' && (o.controller || '') !== val) addLog(d, `${o.name}: ${fName(o.controller)} → ${fName(val)} (changed by hand, not by a battle)`);
@@ -102,9 +103,10 @@ export function wirePanelInput() {
         const defaults = Object.values(HAZARDS).map(h => h.label);
         if (!o.label || defaults.includes(o.label)) o.label = HAZARDS[val].label;
       }
-      if (key === 'era' && !val && t !== 'ended') delete o.era; else o[key] = val;
+      // An empty date or flavour text is removed, so the one worked out for you shows again.
+      if ((key === 'era' || key === 'lore') && !val && t !== 'ended' && t !== 'start') delete o[key]; else o[key] = val;
       // A pin put on the timeline gets a date after everything already there.
-      if (key === 'timeline') { if (val) { if (!o.era) o.era = nextEra(d); } else delete o.timeline; }
+      if (key === 'timeline') { if (val && val !== 'hide') { if (!o.era) o.era = nextEra(d); } if (!val) delete o.timeline; }
       // A capital's army decides its unique layout; "Not a capital" clears both.
       if (key === 'seat') { if (val) o.capital = true; else { delete o.capital; delete o.seat; } }
     }, { pre, panel: reshapes });
@@ -124,22 +126,24 @@ export function wirePanelInput() {
     if (e.target.id === 'battle-form') { e.preventDefault(); saveBattle(e.target); }
   });
   onPanels('click', e => {
-    // On a phone the timeline covers the map, so it steps aside when you follow a link out of it.
-    const leaveTimeline = () => { if (isPhone() && e.target.closest('#timeline-panel')) toggleTimeline(false); };
+    // The timeline covers the map, so it closes when you follow a link out of it.
+    const leaveTimeline = () => { if (e.target.closest('#timeline-panel')) toggleTimeline(false); };
     const a = e.target.closest('[data-goto]');
     if (a) { e.preventDefault(); leaveTimeline(); goTo(a.dataset.goto, a.dataset.planet); return; }
     const pinLink = e.target.closest('[data-pin]');
     if (pinLink) { e.preventDefault(); leaveTimeline(); const p = D().pins.find(x => x.id === pinLink.dataset.pin); if (p) goToPin(p); return; }
-    if (e.target.closest('[data-timeline-open]')) { e.preventDefault(); toggleTimeline(true); return; }
+    const tlOpen = e.target.closest('[data-timeline-open]');
+    if (tlOpen) { e.preventDefault(); toggleTimeline(true, tlOpen.dataset.timelineOpen); return; }
     const b = e.target.closest('button');
     if (!b) return;
     if (b.dataset.retry !== undefined) { location.reload(); return; }
     if (b.dataset.eraRoll !== undefined) { const f = b.closest('form'); if (f) f.era.value = nextEra(D()); return; }
     if (b.dataset.tlOff) { const id = b.dataset.tlOff; mutate('Take pin off timeline', d => { const p = d.pins.find(x => x.id === id); if (p) delete p.timeline; }); return; }
     if (b.dataset.tlFill !== undefined) { mutate('Date the undated battles', d => fillEras(timelineEntries(d))); return; }
+    if (b.id === 'timeline-close') { toggleTimeline(false); $('#btn-timeline').focus(); return; }
     if (b.dataset.tlEnd !== undefined) {
       mutate('End the campaign', d => { d.meta.ended = { era: nextEra(d), title: 'The campaign ends', notes: '' }; addLog(d, 'The campaign was declared over'); });
-      $('#timeline-panel [data-target="ended"][data-bind="title"]')?.select();
+      $('#timeline-panel .tlv-end input[data-bind="title"]')?.select();
       return;
     }
     if (b.dataset.tlReopen !== undefined) {

@@ -42,7 +42,7 @@ Battle sizes come from points played: Skirmish (500), Battle (1000), Decisive (1
 
 ## Follow the timeline
 
-Press **Timeline** in the top bar to see where the campaign stands. It lists every battle from first to last, the events the GM marked, and the ending once the campaign is over. Each entry has an Imperial date like *523.021.M42* (year fraction, year, millennium). The latest one is marked **Now**. Click a place to jump to it on the map.
+Press **Timeline** in the top bar to see where the campaign stands. It opens a line through the warp: it starts at the flag where the campaign began, passes every battle won and every event the GM marked, and ends at **Now**. Each stop has an Imperial date like *523.021.M42* (year fraction, year, millennium) and a few lines of what happened. Scroll sideways with the mouse wheel, click a place to jump to it on the map, and press Esc to go back.
 
 ## Pick your army and keep a journal
 

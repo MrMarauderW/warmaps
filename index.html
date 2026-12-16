@@ -27,6 +27,8 @@
   <link rel="modulepreload" href="js/render-map.js">
   <link rel="modulepreload" href="js/render-bars.js">
   <link rel="modulepreload" href="js/render-story.js">
+  <link rel="modulepreload" href="js/flavour.js">
+  <link rel="modulepreload" href="js/warp.js">
   <link rel="modulepreload" href="js/render-timeline.js">
   <link rel="modulepreload" href="js/render-panel.js">
   <link rel="modulepreload" href="js/render.js">
@@ -61,7 +63,7 @@
     <select id="campaign" aria-label="Campaign" title="Switch campaign" hidden></select>
     <nav id="crumbs" aria-label="Map level"></nav>
     <div class="actions">
-      <button id="btn-timeline" aria-expanded="false" aria-controls="timeline-drawer" title="The campaign timeline: every battle in order, key events, and where the campaign stands now">Timeline</button>
+      <button id="btn-timeline" aria-expanded="false" aria-controls="timeline-view" title="The campaign timeline: every battle in order, key events, and where the campaign stands now">Timeline</button>
       <button id="btn-story" aria-expanded="false" aria-controls="story-drawer" title="Open or close your private story journal: objectives, rivalries, faith, plot threads. Only you see it.">Story</button>
       <label class="themepick"><span>Army</span><select id="theme" aria-label="Army profile"></select></label>
       <span id="dirty" hidden>Unsaved changes</span>
@@ -85,12 +87,6 @@
         </div>
         <div id="story-panel"></div>
       </aside>
-      <aside id="timeline-drawer" class="drawer" hidden aria-label="Campaign timeline">
-        <div class="drawer-head">
-          <button id="timeline-close" title="Close the timeline (Esc)" aria-label="Close">&times;</button>
-        </div>
-        <div id="timeline-panel"></div>
-      </aside>
       <div id="zoomctl">
         <button data-zoom="in" title="Zoom in (or scroll / pinch)" aria-label="Zoom in">+</button>
         <button data-zoom="out" title="Zoom out (or scroll / pinch)" aria-label="Zoom out">&minus;</button>
@@ -107,6 +103,11 @@
       </div>
       <div id="panel" role="tabpanel" aria-labelledby="tab-info" tabindex="-1"></div>
     </aside>
+
+    <section id="timeline-view" hidden aria-label="Campaign timeline">
+      <canvas id="warp" aria-hidden="true"></canvas>
+      <div id="timeline-panel"></div>
+    </section>
   </main>
 
   <dialog id="dlg" aria-labelledby="dlg-title"></dialog>

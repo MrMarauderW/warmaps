@@ -29,7 +29,9 @@ Campaigns are JSON files on a separate branch called `data`. Viewers read them s
 | `js/render-bars.js` | Top bar, edit toolbar, palette and hint line |
 | `js/render-panel.js` | The side panel: overview, details, battles, factions |
 | `js/render-story.js` | The Story tab |
-| `js/render-timeline.js` | The Timeline drawer: battles and marked pins in Imperial-date order |
+| `js/render-timeline.js` | The Timeline view: battles and marked pins in Imperial-date order |
+| `js/flavour.js` | Flavour lines for timeline entries |
+| `js/warp.js` | The timeline's animated warp background |
 | `js/nav.js` | Moving between sector, system and planet maps; selecting things |
 | `js/edit.js` | Edit tools, undo and redo, painting ground, battles and factions |
 | `js/campaign.js` | Loading, saving (with merging), backups and archiving |
@@ -84,12 +86,11 @@ A planet with a `seat` (`imperium`, `necrons` or `drukhari`) is a capital. `appl
 
 ## The timeline
 
-The Timeline button opens a drawer listing every battle from first to last, the pins the GM marked *Show on the timeline*, and the campaign's ending once the GM calls it. Unlike the Story journal it is campaign data, saved to GitHub, and the same for everyone.
+The Timeline button opens a full view over the map: one line, left to right, with an animated warp behind it (`js/warp.js`, a canvas that runs only while the view is open, and draws a still frame for reduced motion). It is campaign data, saved to GitHub, and the same for everyone.
 
-- Dates are Imperial: year fraction, year, millennium, stored as text like `523.021.M42`. Battles keep `era`, timeline pins keep `timeline: true` and `era`, and the ending is `meta.ended` (`era`, `title`, `notes`).
-- Entries sort by Imperial date. A battle with no Imperial date sits right after the battle played before it in real life, so older campaigns still read in order. *Date the undated battles* fills them in.
-- New battles and newly marked pins get a date a few days to a few months after the latest one; the GM can type over it.
-- The newest entry is marked Now, and the drawer opens scrolled to it.
+- What shows: the start flag, battles that were won (a battle's `timeline` can be `show` or `hide` to override), pins with `timeline: true`, and the ending `meta.ended` if set.
+- Dates are Imperial, stored as text like `523.021.M42` in `era`. Entries sort by date; an undated battle sits right after the battle played before it in real life. The start's date is `meta.start.era`, or a little before the first dated entry.
+- Flavour text: `lore` on a battle, pin or `meta.start` (`notes` on the ending). When empty, `js/flavour.js` picks a line from the result, size and place, seeded by the entry's id so it never changes.
 
 ## Army profiles and the Story window
 

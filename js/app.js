@@ -153,7 +153,7 @@ document.addEventListener('keydown', e => {
   const ae = document.activeElement;
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(ae?.tagName);
   const textEntry = typing && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && /^(text|search|number|date|)$/.test(ae.type)));
-  if (e.key === 'Escape' && S.timelineOpen && !$('#dlg').open && (!typing || $('#timeline-drawer').contains(ae))) { toggleTimeline(false); $('#btn-timeline').focus(); return; }
+  if (e.key === 'Escape' && S.timelineOpen && !$('#dlg').open && (!typing || $('#timeline-view').contains(ae))) { toggleTimeline(false); $('#btn-timeline').focus(); return; }
   if (e.key === 'Escape' && S.storyOpen && !$('#dlg').open && (!typing || $('#story-drawer').contains(ae))) { toggleStory(false); $('#btn-story').focus(); return; }
   const k = e.key.toLowerCase();
   // Ctrl+S works from any field: the field's edit is committed first. Text fields keep their own Ctrl+Z/Y.
@@ -186,7 +186,13 @@ window.addEventListener('resize', applyVB);
 $('#btn-story').addEventListener('click', () => toggleStory());
 $('#drawer-close').addEventListener('click', () => toggleStory(false));
 $('#btn-timeline').addEventListener('click', () => toggleTimeline());
-$('#timeline-close').addEventListener('click', () => toggleTimeline(false));
+// On the timeline the mouse wheel scrolls along the line (sideways), except inside a text box or list.
+$('#timeline-panel').addEventListener('wheel', e => {
+  const sc = e.target.closest('.tlv-scroll');
+  if (!sc || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.target.closest('textarea, select')) return;
+  e.preventDefault();
+  sc.scrollLeft += e.deltaY;
+}, { passive: false });
 $('#drawer-pop').addEventListener('click', () => { toggleStory(false); openStory(); });
 $('#theme').addEventListener('change', e => applyTheme(e.target.value, { announce: true }));
 applyTheme(store.get('warmaps.theme') || 'original');

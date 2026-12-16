@@ -79,6 +79,7 @@ export function targetObj(d, t) {
   if (kind === 'faction') return d.factions.find(f => f.id === a);
   if (kind === 'battle') return d.battles.find(b => b.id === a);
   if (kind === 'ended') return d.meta.ended;
+  if (kind === 'start') return d.meta.start;
   return null;
 }
 
@@ -224,7 +225,7 @@ export function readBattleForm(form) {
     title: f.get('title') || '', date: f.get('date') || '',
     system: f.get('system') || '', planet: f.get('planet') || '',
     attacker: f.get('attacker') || '', defender: f.get('defender') || '', winner: f.get('winner') || '',
-    points: clamp(Number(f.get('points')) || 1000, 100, 5000), era: String(f.get('era') || '').trim(), transfer: f.get('ground') !== 'keep', paintAfter: f.get('paintAfter') === 'on', players: f.get('players') || '', notes: f.get('notes') || '',
+    points: clamp(Number(f.get('points')) || 1000, 100, 5000), era: String(f.get('era') || '').trim(), transfer: f.get('ground') !== 'keep', paintAfter: f.get('paintAfter') === 'on', players: f.get('players') || '', notes: f.get('notes') || '', lore: String(f.get('lore') || '').trim(),
   });
 }
 
@@ -250,6 +251,9 @@ export function saveBattle(form) {
   // Keep the original "what changed hands" only if the result and place are unchanged.
   if (old?.change && old.winner === rec.winner && old.system === rec.system && old.planet === rec.planet && old[old.winner] === rec[rec.winner]) rec.change = old.change;
   if (old?.date && !rec.date) rec.date = old.date;
+  // Whether the battle shows on the timeline is set on the timeline, not in this form: keep it.
+  if (old?.timeline) rec.timeline = old.timeline;
+  if (b.lore) rec.lore = b.lore;
   if (!b._new) { rec.editedBy = me?.login || ''; rec.recordedBy = old?.recordedBy || ''; }
   const paintAfter = b.paintAfter && rec.planet && rec.winner !== 'draw';
   S.battleDraft = null; // the form closes as the battle is recorded
