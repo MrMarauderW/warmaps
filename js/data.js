@@ -1,7 +1,7 @@
 // Campaign data rules: cleaning loaded files, repairing references, who holds what, totals, planet maps.
 import { ICONS } from './icons.js';
 import { raceById } from './races.js';
-import { MAP_SIZES, generatePlanet } from './planetgen.js';
+import { MAP_SIZES, SEATS, generatePlanet } from './planetgen.js';
 import { HAZARDS, DEFAULT_RADIUS } from './hazards.js';
 import { cleanEra } from './era.js';
 import { clamp, cleanColor, cleanId, cleanNum, cleanText, isObj, oneOf, uid } from './util.js';
@@ -34,7 +34,7 @@ function sanitize(d) {
       if (p.mapSize != null && !(p.mapSize in MAP_SIZES)) delete q.mapSize;
       if (p.mapSeed != null) q.mapSeed = cleanNum(p.mapSeed, 0);
       if ('capital' in p) { if (p.capital === true) q.capital = true; else delete q.capital; }
-      if ('seat' in p) { if (['imperium', 'necrons', 'drukhari'].includes(p.seat) && q.type !== 'gas') { q.seat = p.seat; q.capital = true; } else delete q.seat; }
+      if ('seat' in p) { if (Object.keys(SEATS).includes(p.seat) && q.type !== 'gas') { q.seat = p.seat; q.capital = true; } else delete q.seat; }
       // Painted ground and fallen cities: "q,r" hex keys mapped to faction ids.
       for (const k of ['territory', 'fallen']) {
         if (isObj(p[k])) q[k] = Object.fromEntries(Object.entries(p[k]).filter(([h, v]) => /^-?\d{1,4},-?\d{1,4}$/.test(h) && cleanId(v)).map(([h, v]) => [h, cleanId(v)]));

@@ -46,13 +46,13 @@ Press **Timeline** in the top bar to see where the campaign stands. It opens a l
 
 ## Pick your army and keep a journal
 
-**Army:** choose *Imperium*, *Necron* or *Drukhari* from **Army** in the top bar. It changes the look of the whole site (colours, frames, animations) and the style of your journal. It changes only your view; the campaign stays the same for everyone.
+**Army:** choose *Imperium*, *Necron*, *Drukhari* or *Chaos Knights* from **Army** in the top bar. It changes the look of the whole site (colours, frames, animations) and the style of your journal. It changes only your view; the campaign stays the same for everyone.
 
 **Story journal:** press **Story** in the top bar. It's your private notebook for this campaign:
 
 - **Objectives and rivalries.** Your record against each rival is worked out from the battle log.
 - **Plot threads** to follow up.
-- **An army tracker.** Necron: tomb worlds awakening. Drukhari: raid targets and captives. Imperium: protected worlds and *Faith in the Emperor*, which rises with wins and falls with losses.
+- **An army tracker.** Necron: tomb worlds awakening and *The Great Awakening*. Drukhari: raid targets, captives and *The Thirst*. Chaos Knights: worlds underfoot, trophies, debts and *Dread*, which attacks spread and defeats break. Imperium: protected worlds and *Faith in the Emperor*, which rises with wins and falls with losses. Your choices here also change how your own map looks.
 - **Since your last entry:** after your faction fights, one-click updates for your journal.
 
 Press **Own window** to move the journal to a second screen during a game.

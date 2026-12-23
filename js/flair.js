@@ -2,6 +2,8 @@
 // map, ignore clicks, and switch off for people who turn off motion. All symbols are original.
 import { raceById } from './races.js';
 import { hashRandom as rand } from './planetgen.js';
+import { knightsLayer } from './knights.js';
+import { darkLance, flay, omens, quiet, seatGlow, troops } from './omens.js';
 
 const NECRON_GLYPHS = [
   'M0 -6V6 M-4 -2H4 M-3 6H3',
@@ -23,6 +25,9 @@ const DRUKHARI_RUNES = [
 ];
 
 const f1 = v => v.toFixed(1);
+// A glowing line: a wide faint stroke under the bright one. Moving things never use the blur filter,
+// because the browser has to work the blur out again on every frame.
+const lit = (d, color, w, extra = '') => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${f1(w * 4)}" stroke-linejoin="round" stroke-linecap="round" opacity=".22"/><path d="${d}" fill="none" stroke="${color}" stroke-width="${w}"${extra}/>`;
 
 /* ---------- Necron ---------- */
 // Glyphs that surface around a held world, rise a little and fade.
@@ -32,9 +37,9 @@ function glyphHalo(x, y, R, r, accent, scale = 1, n = 4) {
     const a = r() * Math.PI * 2, d = R * (0.9 + r() * 0.35), dur = 11 + r() * 6, begin = -(r() * dur);
     const gx = x + Math.cos(a) * d, gy = y + Math.sin(a) * d;
     o += `<g transform="translate(${f1(gx)} ${f1(gy)}) scale(${scale})" opacity="0">
-      <path d="${NECRON_GLYPHS[Math.floor(r() * NECRON_GLYPHS.length)]}" fill="none" stroke="${accent}" stroke-width="1.3" stroke-linecap="square" filter="url(#glow)">
+      <g>${lit(NECRON_GLYPHS[Math.floor(r() * NECRON_GLYPHS.length)], accent, 1.3)}
         <animateTransform attributeName="transform" type="translate" values="0 4;0 4;0 -2;0 -6" keyTimes="0;.45;.75;1" dur="${f1(dur)}s" begin="${f1(begin)}s" repeatCount="indefinite"/>
-      </path>
+      </g>
       <animate attributeName="opacity" values="0;0;.95;.8;0;0" keyTimes="0;.45;.52;.72;.85;1" dur="${f1(dur)}s" begin="${f1(begin)}s" repeatCount="indefinite"/>
     </g>`;
   }
@@ -52,7 +57,7 @@ function pulse(x, y, R, r, accent) {
 function necronGate(x, y, s, accent) {
   return `<g transform="translate(${f1(x)} ${f1(y)})">
     <circle r="${f1(22 * s)}" fill="${accent}" opacity=".12"><animate attributeName="opacity" values=".05;.28;.05" dur="3.6s" repeatCount="indefinite"/></circle>
-    <g><rect x="${f1(-19 * s)}" y="${f1(-19 * s)}" width="${f1(38 * s)}" height="${f1(38 * s)}" fill="none" stroke="${accent}" stroke-width="1.2" stroke-dasharray="${f1(6 * s)} ${f1(4 * s)}" filter="url(#glow)"/>
+    <g><rect x="${f1(-19 * s)}" y="${f1(-19 * s)}" width="${f1(38 * s)}" height="${f1(38 * s)}" fill="none" stroke="${accent}" stroke-width="1.6" stroke-dasharray="${f1(6 * s)} ${f1(4 * s)}"/><rect x="${f1(-19 * s)}" y="${f1(-19 * s)}" width="${f1(38 * s)}" height="${f1(38 * s)}" fill="none" stroke="${accent}" stroke-width="6" opacity=".18"/>
       <animateTransform attributeName="transform" type="rotate" from="0" to="90" dur="8s" repeatCount="indefinite"/></g>
   </g>`;
 }
@@ -65,7 +70,7 @@ function imperiumGate(x, y, s, accent) {
     cogs += `M${f1(c * R)} ${f1(sn * R)}L${f1(c * (R + 4 * s))} ${f1(sn * (R + 4 * s))}`;
   }
   return `<g transform="translate(${f1(x)} ${f1(y)})">
-    <circle r="${f1(17 * s)}" fill="#ffb44a" opacity=".14" filter="url(#glow)"><animate attributeName="opacity" values=".08;.24;.12;.3;.1;.08" dur="2.3s" repeatCount="indefinite"/></circle>
+    <circle r="${f1(17 * s)}" fill="#ffb44a" opacity=".14"><animate attributeName="opacity" values=".08;.24;.12;.3;.1;.08" dur="2.3s" repeatCount="indefinite"/></circle>
     <g><circle r="${f1(R)}" fill="none" stroke="${accent}" stroke-width="1.4" stroke-opacity=".8"/><path d="${cogs}" stroke="${accent}" stroke-width="${f1(2.2 * s)}" stroke-linecap="butt" stroke-opacity=".8"/>
       <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="24s" repeatCount="indefinite"/></g>
   </g>`;
@@ -83,7 +88,7 @@ function dataPulses(box, r, accent) {
     }
     const dur = 5 + r() * 5, begin = -(r() * 12);
     o += `<path d="${d}" fill="none" stroke="${accent}" stroke-opacity=".08" stroke-width="1.2"/>
-      <circle r="2.6" fill="${accent}" filter="url(#glow)" opacity="0">
+      <circle r="3.2" fill="${accent}" stroke="${accent}" stroke-opacity=".25" stroke-width="6" opacity="0">
         <animateMotion path="${d}" dur="${f1(dur)}s" begin="${f1(begin)}s" repeatCount="indefinite"/>
         <animate attributeName="opacity" values="0;.9;.9;0;0" keyTimes="0;.1;.55;.65;1" dur="${f1(dur)}s" begin="${f1(begin)}s" repeatCount="indefinite"/>
       </circle>`;
@@ -144,14 +149,31 @@ function crackles(box, r, accent) {
     let a = r() * Math.PI * 2;
     for (let k = 0; k < 5; k++) { a += (r() - 0.5) * 1.4; x += Math.cos(a) * 22; y += Math.sin(a) * 22; d += `L${f1(x)} ${f1(y)}`; }
     const dur = 6 + r() * 6, begin = -(r() * dur);
-    o += `<path d="${d}" fill="none" stroke="${accent}" stroke-width="1.4" stroke-linejoin="round" opacity="0" filter="url(#glow)">
+    o += `<g opacity="0">${lit(d, accent, 1.4, ' stroke-linejoin="round"')}
       <animate attributeName="opacity" values="0;.85;0;.6;0;0" keyTimes="0;.02;.05;.07;.1;1" dur="${f1(dur)}s" begin="${f1(begin)}s" repeatCount="indefinite"/>
-    </path>`;
+    </g>`;
   }
   return o;
 }
 
 /* ---------- Imperium ---------- */
+// A watchfire on held ground: a small blaze between two stakes, with a servo-lamp drifting around it.
+function watchfire(x, y, r) {
+  const dur = 0.9 + r() * 0.5, orbit = 7 + r() * 4;
+  return `<g transform="translate(${f1(x)} ${f1(y)})"><circle r="8" fill="#ffb44a" opacity=".13"/><path d="M-4 4V-2M4 4V-2M-4 3L4 3" stroke="#1a140e" stroke-width="1.2"/>
+    <path d="M0 -6C2.6 -2.5 2.4 2 0 2.5C-2.4 2 -2.6 -2.5 0 -6Z" fill="#ffb02e" stroke="#7a2a10" stroke-width=".5"><animateTransform attributeName="transform" type="scale" values="1 1;.8 1.2;1.1 .9;1 1" dur="${f1(dur)}s" repeatCount="indefinite"/></path>
+    <g><circle cx="${f1(orbit)}" r="1.3" fill="#fff1c9" stroke="#1a140e" stroke-width=".5"/><animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="${f1(7 + r() * 5)}s" repeatCount="indefinite"/></g></g>`;
+}
+// Astropathic prayers in the backdrop: a point of gold light that swells into a thin cross, then fades.
+function prayers(box, r) {
+  let o = '';
+  for (let i = 0; i < 7; i++) {
+    const x = box.x + r() * box.w, y = box.y + r() * box.h, L = 12 + r() * 16, dur = 7 + r() * 6;
+    o += `<g transform="translate(${f1(x)} ${f1(y)})"><g opacity="0"><path d="M0 ${f1(-L)}V${f1(L * 1.5)}M${f1(-L * 0.6)} 0H${f1(L * 0.6)}" stroke="#ffd98a" stroke-width="1.2"/><circle r="6" fill="#ffd98a" opacity=".2"/><circle r="1.8" fill="#fff1c9"/>
+      <animate attributeName="opacity" values="0;.75;0;0" keyTimes="0;.12;.35;1" dur="${f1(dur)}s" begin="${f1(-(r() * dur))}s" repeatCount="indefinite"/></g></g>`;
+  }
+  return o;
+}
 // A slow convoy plying a lane between two supplied Imperial worlds: a few transports, spaced around the round trip,
 // so some head out while others come back. Each keeps to its own side of the lane.
 // Supply ships share the Imperium fleet-pin drawing (24x24, nose up), turned to face along the lane.
@@ -163,7 +185,7 @@ function convoy(x1, y1, x2, y2, r, accent, scale, count = 3) {
   for (let i = 0; i < count; i++) {
     const side = (i % 2 ? 1 : -1) * 3 * scale, ox = nx * side, oy = ny * side;
     const path = `M${f1(x1 + ox)} ${f1(y1 + oy)}L${f1(x2 + ox)} ${f1(y2 + oy)}L${f1(x1 + ox)} ${f1(y1 + oy)}`;
-    o += `<g opacity=".95"><circle cx="${f1(-6 * s)}" r="${f1(2.4 * s)}" fill="#ffb44a" opacity=".85" filter="url(#glow)"><animate attributeName="opacity" values=".5;1;.6;.9;.5" dur="0.9s" repeatCount="indefinite"/></circle>
+    o += `<g opacity=".95"><circle cx="${f1(-6 * s)}" r="${f1(2.4 * s)}" fill="#ffb44a" opacity=".85"><animate attributeName="opacity" values=".5;1;.6;.9;.5" dur="0.9s" repeatCount="indefinite"/></circle>
       <g transform="scale(${f1(0.55 * s)}) rotate(90) translate(-12 -12)"><path d="${IMPERIAL_SHIP}" fill="#c9b48a" stroke="#1a140e" stroke-width="1.4" stroke-linejoin="round"/></g>
       <animateMotion path="${path}" rotate="auto" dur="${f1(dur)}s" begin="${f1(-((phase + i / count) % 1) * dur)}s" repeatCount="indefinite"/></g>`;
   }
@@ -175,12 +197,12 @@ function lasVolley(x1, y1, x2, y2, r) {
   let o = '';
   for (let i = 0; i < 3; i++) {
     const t0 = 0.1 + i * 0.06, t1 = t0 + 0.07; // fraction of the cycle: fly fast, then wait unseen
-    o += `<g opacity="0"><path d="M-3.5 0H3.5" stroke="#ffb27a" stroke-width="2.6" opacity=".45" filter="url(#glow)"/><path d="M-3 0H3" stroke="#ff5a2c" stroke-width="1.2" stroke-linecap="round"/>
+    o += `<g opacity="0"><path d="M-3.5 0H3.5" stroke="#ffb27a" stroke-width="2.6" opacity=".45"/><path d="M-3 0H3" stroke="#ff5a2c" stroke-width="1.2" stroke-linecap="round"/>
       <animateMotion path="${path}" rotate="auto" dur="${f1(dur)}s" begin="${f1(begin)}s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;${t0.toFixed(2)};${t1.toFixed(2)};1"/>
       <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;${(t0 - 0.001).toFixed(3)};${t0.toFixed(2)};${t1.toFixed(2)};${(t1 + 0.001).toFixed(3)};1" dur="${f1(dur)}s" begin="${f1(begin)}s" repeatCount="indefinite"/></g>`;
   }
   const hit = 0.1 + 2 * 0.06 + 0.07;
-  o += `<circle cx="${f1(x2)}" cy="${f1(y2)}" r="3.2" fill="#ff7a3c" opacity="0" filter="url(#glow)"><animate attributeName="opacity" values="0;0;.9;0;0" keyTimes="0;${(hit - 0.08).toFixed(2)};${hit.toFixed(2)};${(hit + 0.08).toFixed(2)};1" dur="${f1(dur)}s" begin="${f1(begin)}s" repeatCount="indefinite"/></circle>`;
+  o += `<circle cx="${f1(x2)}" cy="${f1(y2)}" r="3.2" fill="#ff7a3c" opacity="0"><animate attributeName="opacity" values="0;0;.9;0;0" keyTimes="0;${(hit - 0.08).toFixed(2)};${hit.toFixed(2)};${(hit + 0.08).toFixed(2)};1" dur="${f1(dur)}s" begin="${f1(begin)}s" repeatCount="indefinite"/></circle>`;
   return o;
 }
 // Targeting brackets that lock onto a world, flash a readout and let go.
@@ -205,8 +227,8 @@ function scarabs(x, y, r, color) {
 function gaussArc(x1, y1, x2, y2, r, color) {
   const dur = 2.2 + r() * 2.5, begin = -(r() * dur), mx = (x1 + x2) / 2 + (r() - 0.5) * 6, my = (y1 + y2) / 2 + (r() - 0.5) * 6;
   const zig = `M${f1(x1)} ${f1(y1)}L${f1(mx)} ${f1(my)}L${f1(x2)} ${f1(y2)}`;
-  return `<g opacity="0"><path d="${zig}" stroke="${color}" stroke-width="2.4" opacity=".35" filter="url(#glow)"/><path d="${zig}" stroke="#d9ffe6" stroke-width=".8"/>
-    <circle cx="${f1(x2)}" cy="${f1(y2)}" r="3" fill="${color}" opacity=".6" filter="url(#glow)"/>
+  return `<g opacity="0"><path d="${zig}" stroke="${color}" stroke-width="2.4" opacity=".35"/><path d="${zig}" stroke="#d9ffe6" stroke-width=".8"/>
+    <circle cx="${f1(x2)}" cy="${f1(y2)}" r="3" fill="${color}" opacity=".6"/>
     <animate attributeName="opacity" values="0;0;1;.3;1;.6;0;0" keyTimes="0;.45;.48;.53;.58;.66;.75;1" dur="${f1(dur)}s" begin="${f1(begin)}s" repeatCount="indefinite"/></g>`;
 }
 
@@ -238,45 +260,57 @@ function raidSlash(x, y, r, color) {
 // A slow shadowy veil drifting over Drukhari-held ground.
 function veil(x, y, r, color) {
   const dur = 9 + r() * 6, dx = (r() - 0.5) * 16;
-  return `<ellipse cx="${f1(x)}" cy="${f1(y)}" rx="16" ry="8" fill="${color}" opacity="0" filter="url(#glow)">
+  return `<ellipse cx="${f1(x)}" cy="${f1(y)}" rx="16" ry="8" fill="${color}" stroke="${color}" stroke-opacity=".3" stroke-width="7" opacity="0">
     <animate attributeName="opacity" values="0;.22;.12;.25;0" dur="${f1(dur)}s" begin="${f1(-r() * dur)}s" repeatCount="indefinite"/>
     <animateTransform attributeName="transform" type="translate" values="0 0;${f1(dx)} -4;0 0" dur="${f1(dur)}s" repeatCount="indefinite"/></ellipse>`;
 }
 
 /**
  * Flavour layer for the current map.
- * ctx: { theme: 'necron'|'drukhari'|..., accent, accent2, level, worlds: [{x, y, id}], gates: [{x, y, id}], box, scale }
+ * ctx: { theme: 'necron'|'drukhari'|'knights'|..., accent, accent2, level, worlds: [{x, y, id}], gates: [{x, y, id}], box, scale }
  * worlds = places held by the army's own faction; gates = portal pins.
  */
 export function flairSVG(ctx) {
-  const { theme, accent, accent2, worlds = [], gates = [], box, scale = 1, level, lanes = [], targets = [], supply = [], severed = [], front = [], arcs = [], seats = [] } = ctx;
-  if (!Object.hasOwn(PROFILE_RACE, theme)) return ''; // only the three army profiles have flair
+  const { theme, accent, accent2, worlds = [], gates = [], box, scale = 1, level, lanes = [], targets = [], supply = [], severed = [], front = [], arcs = [], seats = [], hunts = [], marches = [], wrecks = [], house = '', bar = 0 } = ctx;
+  if (!Object.hasOwn(PROFILE_RACE, theme)) return ''; // only the army profiles have flair
   const r = rand(`${theme}|${level}|${worlds.map(w => w.id).join(',')}`);
   const planet = level === 'planet';
   const R = planet ? 14 : level === 'system' ? 40 : 44;
   let o = '<g class="flair" pointer-events="none" aria-hidden="true">';
-  // lanes, supply, severed and arcs are line segments: [x1, y1, x2, y2]
+  // The Story journal's marks, kept under the army's own effects (the Chaos Knights draw theirs below).
+  o += omens(theme, { worlds, targets, hunts, wrecks, house, bar, planet, R, scale, r });
+  // Troops on the move, and held seats of power.
+  const ground = () => marches.slice(0, 3).map(m => troops(theme, m, r)).join('') + seats.slice(0, 3).map(t => seatGlow(theme, t.x, t.y, r)).join('');
+  // lanes, supply, severed, arcs, hunts and marches are line segments: [x1, y1, x2, y2]
   if (theme === 'original') {
+    if (box && !planet) o += prayers(box, r);
+    if (planet) for (const w of worlds.slice(0, 6)) o += watchfire(w.x, w.y, r);
     for (const l of lanes.slice(0, 8)) o += convoy(l[0], l[1], l[2], l[3], r, accent, scale);
     for (const l of supply.slice(0, 6)) o += supplyLine(l[0], l[1], l[2], l[3], r, accent);
     for (const l of severed.slice(0, 3)) o += severedLine(l[0], l[1], l[2], l[3]);
+    if (planet) o += ground();
     if (planet) for (const a of arcs.slice(0, 4)) o += lasVolley(a[0], a[1], a[2], a[3], r);
     for (const t of [...targets, ...front].slice(0, 4)) o += reticle(t.x, t.y, planet ? 22 : 60, r, '#e0523a');
     for (const g of gates) o += imperiumGate(g.x, g.y, scale, accent);
     return o + '</g>';
   }
+  if (theme === 'knights') return o + knightsLayer(ctx, r, R) + '</g>';
   if (theme === 'necron') {
     if (box && !planet) o += dataPulses(box, r, accent);
-    for (const w of worlds) o += (planet ? '' : pulse(w.x, w.y, R, r, accent)) + glyphHalo(w.x, w.y, R, r, accent, planet ? 0.6 : 1.2, planet ? 1 : 4);
+    for (const w of worlds) o += quiet((planet ? '' : pulse(w.x, w.y, R, r, accent)) + glyphHalo(w.x, w.y, R, r, accent, planet ? 0.6 : 1.2, planet ? 1 : 4), planet ? {} : w);
     if (planet) {
       for (const w of worlds.slice(0, 4)) o += scarabs(w.x, w.y, r, accent);
       for (const a of arcs.slice(0, 4)) o += gaussArc(a[0], a[1], a[2], a[3], r, accent);
+      o += ground();
+      for (const t of front.slice(0, 5)) o += flay(t.x, t.y, r);
       for (const t of seats.slice(0, 2)) o += glyphHalo(t.x, t.y, 26, r, accent, 0.9, 2);
     }
     for (const g of gates) o += necronGate(g.x, g.y, scale, accent);
   } else {
     if (box && !planet) o += crackles(box, r, accent);
-    for (const w of worlds) o += (planet ? veil(w.x, w.y, r, accent2) : '') + runeRing(w.x, w.y, R * 1.15, r, accent2, planet ? 0.5 : 1.1) + (planet ? '' : wisps(w.x, w.y, R, r, accent));
+    for (const w of worlds) o += quiet((planet ? veil(w.x, w.y, r, accent2) : '') + runeRing(w.x, w.y, R * 1.15, r, accent2, planet ? 0.5 : 1.1) + (planet ? '' : wisps(w.x, w.y, R, r, accent)), planet ? {} : w);
+    if (planet) o += ground();
+    if (planet) for (const a of arcs.slice(0, 4)) o += darkLance(a, r);
     for (const t of front.slice(0, 5)) o += raidSlash(t.x, t.y, r, '#ff4f8b');
     for (const g of gates) o += drukhariGate(g.x, g.y, scale, accent, accent2);
   }
@@ -286,7 +320,9 @@ export function flairSVG(ctx) {
 // Which factions count as "ours" for each army: by race from the catalogue, or a telling id or name.
 const ours = (races, words) => f => races.includes(f.race) || words.test(f.id) || words.test(f.name);
 export const PROFILE_RACE = {
-  original: ours(['imperium', 'marines'], /imperi|astartes|space ?marine|guard/i),
+  // The Imperial Guard is a separate army (its profile is still to come), so it never counts as the Imperium.
+  original: f => !/guard|militarum/i.test(`${f.id} ${f.name}`) && ours(['imperium', 'marines'], /imperi|astartes|space ?marine/i)(f),
   necron: ours(['necrons'], /necron/i),
   drukhari: ours(['drukhari'], /drukhari|dark ?eldar/i),
+  knights: ours(['chaosknights'], /(chaos|fallen|renegade|traitor)[ -]?knight/i),
 };

@@ -26,6 +26,7 @@ function applyTheme(id, { announce = false } = {}) {
   setTheme(id);
   document.body.dataset.theme = themeId();
   store.set('warmaps.theme', themeId());
+  $('meta[name=theme-color]').content = THEMES[themeId()].chart.bg; // the browser's own bar, on phones
   const t = $('#theme');
   t.innerHTML = themeIds.map(k => `<option value="${k}" ${k === themeId() ? 'selected' : ''} title="${esc(THEMES[k].tip)}">${esc(THEMES[k].name)}</option>`).join('');
   t.title = `Your army: ${THEMES[themeId()].tip}. Changes the look and your Story journal, only for you.`;
@@ -43,7 +44,7 @@ chan?.addEventListener('message', e => {
 });
 
 window.addEventListener('storage', e => {
-  if (e.key === journalKey()) { loadJournal(); if (S.tab === 'story' || S.storyOpen) renderPanel(); }
+  if (e.key === journalKey()) { loadJournal(); if (S.tab === 'story' || S.storyOpen) renderPanel(); if (!STORY_VIEW && S.data) renderMap(); }
   if (e.key === 'warmaps.theme' && e.newValue && e.newValue !== themeId()) applyTheme(e.newValue);
 });
 

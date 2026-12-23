@@ -5,7 +5,8 @@ import { hexAt, hexCenter, neighbours } from './planetgen.js';
 import { clamp, hexKey, MOTION } from './util.js';
 import { planetXY } from './rules.js';
 import { D, faction, S, sys } from './state.js';
-import { trackedPlanets } from './journal.js';
+import { J, trackedPlanets } from './journal.js';
+import { barNow, myFaction, storyTheme } from './render-story.js';
 
 // The factions of the army this browser plays.
 function ourFactions() {
@@ -16,6 +17,22 @@ function ourFactions() {
 // Portal pins that get our army's gate animation: a faction tag decides on its own; untagged gates are ours when on our ground.
 function ourGates(pins, ours, inArea) {
   return pins.filter(p => p.icon === 'portal' && (p.faction ? ours.has(p.faction) : inArea(p))).map(p => ({ x: p.x, y: p.y, id: p.id }));
+}
+
+// What the Story journal says, for the map effects: household, the army's bar, and each tracked world's choice and state.
+function armyStory() {
+  if (!MOTION || !PROFILE_RACE[themeId()]) return null;
+  const j = J(), T = storyTheme(), told = new Map();
+  for (const w of j.worlds) if (w.planet) told.set(w.planet, { pledge: w.pledge || '', state: w.state || T.worlds.states[0], warped: w.state === 'Given to the warp' });
+  const house = T.allegiance.keys[Math.max(0, T.allegiance.options.indexOf(j.allegiance))];
+  return { extra: { house, bar: barNow() }, told, my: myFaction() };
+}
+// Battles our army lost, newest first: each leaves its mark where it was fought.
+const felled = my => D().battles.filter(b => my && b.winner && b.winner !== 'draw' && b[b.winner] !== my && (b.attacker === my || b.defender === my)).reverse();
+// A system shows the planet whose story has gone furthest: the latest state on the army's list, then the first one with a choice.
+function leadOf(list) {
+  const order = storyTheme().worlds.states, rank = x => order.indexOf(x.state) + (x.pledge ? 0.5 : 0);
+  return list.reduce((a, x) => (!a || rank(x) > rank(a) ? x : a), null);
 }
 
 // The animated layer for the army's theme (nothing when motion is reduced or the army has none).
@@ -31,23 +48,33 @@ export function sectorFlair(pins, box, sc) {
   const ours = ourFactions();
   const tracked = trackedPlanets();
   const worlds = d.systems.filter(s => ours.has(s.controller) || s.planets.some(p => ours.has(p.controller) || tracked.has(`${s.id}/${p.id}`))).map(s => ({ x: s.x, y: s.y, id: s.id }));
+  const story = armyStory(), wrecks = [];
+  if (story) {
+    for (const w of worlds) {
+      const s = sys(w.id);
+      w.held = ours.has(s.controller) || s.planets.some(p => ours.has(p.controller));
+      Object.assign(w, leadOf(s.planets.map(p => story.told.get(`${w.id}/${p.id}`)).filter(Boolean)));
+    }
+    for (const id of new Set(felled(story.my).map(b => b.system))) { const s = sys(id); if (s) wrecks.push({ x: s.x - 58 * sc, y: s.y + 26 * sc }); }
+  }
   // Gates are ours only inside our territory rings (same 120 radius as drawn) and not tagged to another faction.
   const inOurs = p => d.systems.some(s => ours.has(s.controller) && Math.hypot(s.x - p.x, s.y - p.y) <= 120);
   const gates = ourGates(pins, ours, inOurs);
   // Imperium: shuttles on lanes between held worlds, targeting locks on enemy worlds next door.
+  // Chaos Knights: hunting chains along the lanes from their worlds to that same prey.
   const mine = s => ours.has(s.controller) || s.planets.some(p => ours.has(p.controller));
   const enemy = s => (faction(s.controller) && !ours.has(s.controller)) || s.planets.some(p => faction(p.controller) && !ours.has(p.controller));
   // Convoys only run between worlds still fully in our hands: one enemy-held planet at either end cuts the route.
   const supplied = s => ours.has(s.controller) && !enemy(s);
-  const lanes = [], targets = new Map();
+  const lanes = [], hunts = [], targets = new Map();
   for (const [a, b2] of d.lanes) {
     const A = sys(a), B = sys(b2);
     if (!A || !B) continue;
     if (supplied(A) && supplied(B)) lanes.push([A.x, A.y, B.x, B.y]);
-    if (mine(A) && enemy(B) && !mine(B)) targets.set(B.id, { x: B.x, y: B.y });
-    if (mine(B) && enemy(A) && !mine(A)) targets.set(A.id, { x: A.x, y: A.y });
+    if (mine(A) && enemy(B) && !mine(B)) { targets.set(B.id, { x: B.x, y: B.y }); hunts.push([A.x, A.y, B.x, B.y]); }
+    if (mine(B) && enemy(A) && !mine(A)) { targets.set(A.id, { x: A.x, y: A.y }); hunts.push([B.x, B.y, A.x, A.y]); }
   }
-  return flair('sector', worlds, gates, box, sc, { lanes, targets: [...targets.values()] });
+  return flair('sector', worlds, gates, box, sc, { lanes, hunts, targets: [...targets.values()], roads: lanes, wrecks, ...story?.extra });
 }
 
 // The army's animations on a system map: its worlds, gates and target locks on enemy planets.
@@ -56,14 +83,20 @@ export function systemFlair(s, pins, box) {
   const tracked = trackedPlanets();
   const pos = p => { const [x, y] = planetXY(p); return { x, y }; };
   const worlds = s.planets.filter(p => ours.has(p.controller) || tracked.has(`${s.id}/${p.id}`)).map(p => ({ ...pos(p), id: p.id }));
+  const story = armyStory(), wrecks = [];
+  if (story) {
+    for (const w of worlds) Object.assign(w, { held: ours.has(s.planets.find(p => p.id === w.id)?.controller) }, story.told.get(`${s.id}/${w.id}`));
+    for (const id of new Set(felled(story.my).filter(b => b.system === s.id).map(b => b.planet))) { const p = s.planets.find(q => q.id === id); if (p) { const c = pos(p); wrecks.push({ x: c.x - 62, y: c.y + 8 }); } }
+  }
   const held = s.planets.some(p => ours.has(p.controller));
   const gates = ourGates(pins, ours, () => ours.has(s.controller) || held);
   const targets = held ? s.planets.filter(p => faction(p.controller) && !ours.has(p.controller)).map(pos) : [];
-  return flair('system', worlds, gates, box, clamp(S.k, 1, 3), { targets });
+  return flair('system', worlds, gates, box, clamp(S.k, 1, 3), { targets, wrecks, ...story?.extra });
 }
 
 // The army's animations on a planet map: its held ground, gates, the front line, weapon fire,
-// Imperial supply lines (and severed ones after a city falls), and Necron seats of power.
+// Imperial supply lines (and severed ones after a city falls), held seats of power,
+// troops marching to the front, and the marks the journal and lost battles leave.
 export function planetFlair(p, map, pins) {
   const ours = ourFactions(), terr = p.territory || {}, held = ours.has(p.controller);
   const allKeys = map.tiles.map(t => `${t.q},${t.r}`);
@@ -170,7 +203,36 @@ export function planetFlair(p, map, pins) {
     const n = neighbours(...hexKey(k), map.n).find(([a, b]) => mine.has(`${a},${b}`));
     const [x1, y1] = hexCenter(...n), [x2, y2] = at(k); return [x1, y1, x2, y2];
   });
-  // The Necron glyph ring on any held tomb complex or power core.
-  const seats = [...mine].filter(k => ['powercore', 'tomb'].includes(feature(k))).map(k => { const [x, y] = at(k); return { x, y }; });
-  return flair('planet', worlds, gates, null, 0.6, { supply, severed, front: frontPick, arcs, seats });
+  // Held seats of power glow: searchlights, glyph rings, webway spirals or furnaces, depending on the army.
+  const sites = { original: ['command', 'landing', 'gate'], necron: ['powercore', 'tomb'], drukhari: ['kabalspire', 'arena', 'webway'], knights: ['dreadkeep', 'warpforge', 'volcano'] }[themeId()] || [];
+  const seats = [...mine].filter(k => sites.includes(feature(k))).map(k => { const [x, y] = at(k); return { x, y }; });
+  // Troops on the march, each army in its own way: from behind the lines up to the front, or on patrol when
+  // no enemy is near. They only cross ground we hold.
+  const marches = [];
+  if (mine.size) {
+    const onOurs = (a, b) => [0.25, 0.5, 0.75].every(t => { const h = hexAt(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, map.n); return h && mine.has(`${h.q},${h.r}`); });
+    const ends = arcs.length ? arcs.map(a => [a[0], a[1]]) : worlds.slice(0, 3).map(w => [w.x, w.y]);
+    for (const end of ends) {
+      // The start: the farthest held hex within a few strides that has our ground all the way.
+      const from = [...mine].map(at).map(c => [c, Math.hypot(c[0] - end[0], c[1] - end[1])]).filter(([, d]) => d > 28 && d < 95).sort((a, b) => b[1] - a[1]).find(([c]) => onOurs(c, end))?.[0];
+      if (from) marches.push([from[0], from[1], end[0], end[1]]);
+      if (marches.length === 3) break;
+    }
+  }
+  // Marks of the battles lost on this world, each on a hex picked from its battle, so it never moves.
+  const story = armyStory(), wrecks = [];
+  if (story) {
+    const told = story.told.get(`${S.systemId}/${p.id}`);
+    if (told) worlds.forEach(w => Object.assign(w, told));
+    // Omens stay off ground the enemy has painted.
+    const onOurGround = worlds.filter(w => { const h = hexAt(w.x, w.y, map.n); return h && mine.has(`${h.q},${h.r}`); });
+    worlds.splice(0, worlds.length, ...onOurGround);
+    const ground = map.tiles.filter(t => !t.feature && !t.obj && !['deep', 'water', 'lake', 'lava', 'sludge'].includes(t.terrain));
+    for (const b of felled(story.my).filter(x => x.planet === p.id).slice(0, 3)) {
+      let h = 7; for (const c of b.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+      const t = ground[h % ground.length];
+      if (t) { const [x, y] = hexCenter(t.q, t.r); wrecks.push({ x, y }); }
+    }
+  }
+  return flair('planet', worlds, gates, null, 0.6, { supply, severed, front: frontPick, arcs, seats, marches, roads: marches, wrecks, ...story?.extra });
 }

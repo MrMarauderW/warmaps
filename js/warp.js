@@ -2,6 +2,8 @@
 //   Imperium: the Astronomican, a golden beacon with a cross of light, halo rings and drifting embers.
 //   Necron:   a dimensional corridor, green on black, hexagon rings, tunnel spokes and scanlines.
 //   Drukhari: the Webway, violet and crimson, thorned rings and streaks that spiral in.
+//   Chaos Knights: the throat of a furnace, saw-toothed rings, iron chains running into the fire, sparks,
+//             and a core that beats like a heavy footfall.
 // Runs only while the timeline is open. With reduced motion it draws a single still frame.
 //
 // Kept cheap so it stays smooth: the background, vortex and core are painted once into off-screen layers
@@ -18,6 +20,8 @@ const STYLES = {
     vortex: ['#46f08a', '#0f7a4a'], ring: 'hex', ringColor: '#46f08a', core: ['#d8fff0cc', '#46f08a55'], spokes: 12, scan: true, cap: 'butt' },
   drukhari: { bg: ['#3a0f3f', '#16061f', '#040106'], palette: ['#c06cff', '#ff4f7a', '#ff8ad8', '#7a2cff', '#e6c2ff'],
     vortex: ['#c06cff', '#8a0f3a'], ring: 'thorn', ringColor: '#ff6fb0', core: ['#ffd6f5cc', '#c06cff55'], twist: 1.8 },
+  knights: { bg: ['#5a1606', '#1c0705', '#050202'], palette: ['#ff6a35', '#ffb02e', '#e0301a', '#ffe0b0', '#8a2a1a'],
+    vortex: ['#ff5a1f', '#6a0f0a'], ring: 'saw', ringColor: '#ff6a35', core: ['#fff0c8ee', '#ff6a3577'], chains: 7, embers: 110, emberColor: '#ff8a3c', tread: 1.9, cap: 'butt' },
 };
 const BANDS = [{ a: 0.35, w: 1 }, { a: 0.65, w: 1.8 }, { a: 1, w: 2.8 }]; // far, middle, near
 const QUALITY = [1, 0.75, 0.6, 0.5]; // canvas resolution steps, used when frames run slow
@@ -39,7 +43,7 @@ function styleFor(theme, accent) {
   return { ...s, palette: s.palette.map(swap), vortex: s.vortex.map(swap), ringColor: swap(s.ringColor), core: s.core.map(swap) };
 }
 
-// Paint the parts that don't move: the deep background (with spokes and scanlines for the Necrons),
+// Paint the parts that don't move: the deep background (with spokes and scanlines for the Necrons, chains for the Chaos Knights),
 // the vortex arms and the glowing core (with a cross of light for the Imperium).
 function paintLayers() {
   bg = layer(W, H);
@@ -55,6 +59,22 @@ function paintLayers() {
       g.moveTo(cx + Math.cos(a) * 40 * px, cy + Math.sin(a) * 25 * px); g.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R * 0.62);
     }
     g.stroke();
+  }
+  if (st.chains) {
+    // Chains hauled out of the fire: flat links that grow as they come closer, drawn dark with a hot edge.
+    for (let i = 0; i < st.chains; i++) {
+      const a = (i / st.chains) * Math.PI * 2 + 0.35, ux = Math.cos(a), uy = Math.sin(a) * 0.75, turn = Math.atan2(uy, ux);
+      for (let d = 70 * px, k = 0; d < R; k++) {
+        const L = d * 0.13, wide = (k % 2 ? 0.2 : 0.42) * L; // every other link is seen edge-on
+        g.save(); g.translate(cx + ux * d, cy + uy * d); g.rotate(turn);
+        g.globalAlpha = Math.min(0.85, 0.25 + d / R);
+        g.beginPath(); g.ellipse(0, 0, L * 0.62, wide, 0, 0, Math.PI * 2);
+        g.lineWidth = L * 0.24; g.strokeStyle = '#0a0403'; g.stroke();
+        g.lineWidth = L * 0.07; g.strokeStyle = '#a8432a'; g.stroke();
+        g.restore();
+        d += L;
+      }
+    }
   }
   if (st.scan) {
     g.globalAlpha = 0.12; g.fillStyle = '#000';
@@ -113,12 +133,12 @@ function spawn(z = 1) {
   return { a: Math.random() * Math.PI * 2, z: 0.05 + z * 0.95, s: 0.35 + Math.random() * 0.9, c: (Math.random() * colors.length) | 0 };
 }
 
-// Imperium embers: sparks drifting up through the light, like ash from votive candles.
+// Embers: sparks drifting up through the light (candle ash for the Imperium, furnace sparks for the Chaos Knights).
 function ember(anywhere) {
   return { x: Math.random() * W, y: anywhere ? Math.random() * H : H + 10 * px, v: (8 + Math.random() * 22) * px, d: (Math.random() - 0.5) * 10 * px, s: (1 + Math.random() * 1.6) * px, f: Math.random() * 6 };
 }
 
-// One ring's outline: an ellipse, a halo (double ring), a hexagon or a thorned star.
+// One ring's outline: an ellipse, a halo (double ring), a hexagon, a thorned star or a saw blade.
 function ringPath(r, rot) {
   const flat = 0.62;
   if (st.ring === 'halo') {
@@ -127,6 +147,15 @@ function ringPath(r, rot) {
     return;
   }
   if (st.ring === 'ellipse') { ctx.ellipse(cx, cy, r, r * flat, rot, 0, Math.PI * 2); return; }
+  if (st.ring === 'saw') {
+    // Slanted teeth: each one climbs slowly and drops straight back.
+    for (let i = 0; i <= 26; i++) {
+      const a = rot + (i / 26) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a) * flat;
+      if (i) ctx.lineTo(cx + c * r, cy + s * r); else ctx.moveTo(cx + c * r, cy + s * r);
+      if (i < 26) ctx.lineTo(cx + c * r * 0.87, cy + s * r * 0.87);
+    }
+    return;
+  }
   const n = st.ring === 'hex' ? 6 : 20, inner = st.ring === 'thorn' ? 0.82 : 1;
   for (let i = 0; i <= n; i++) {
     const a = rot + (i / n) * Math.PI * 2, rr = i % 2 && st.ring === 'thorn' ? r * inner : r;
@@ -149,7 +178,9 @@ function frame(dt) {
     ctx.drawImage(vortex, -vs / 2, -vs / 2, vs, vs);
     ctx.restore();
   }
-  const cs = (90 + Math.sin(t * 1.7) * 12) * 2 * px * (st.rays ? 1.6 : 1);
+  // The core breathes; for the Chaos Knights it jumps with each heavy footfall and dies down again.
+  const beat = st.tread ? 34 * Math.exp(-((t % st.tread) / st.tread) * 5) : Math.sin(t * 1.7) * 12;
+  const cs = (90 + beat) * 2 * px * (st.rays || st.tread ? 1.6 : 1);
   ctx.drawImage(core, cx - cs / 2, cy - cs / 2, cs, cs);
 
   // Rings of warp energy pulsing outwards.
@@ -191,9 +222,9 @@ function frame(dt) {
     }
   }
 
-  // Imperium embers, all in one batch.
+  // Embers, all in one batch.
   if (embers.length) {
-    ctx.fillStyle = '#ffb35c';
+    ctx.fillStyle = st.emberColor || '#ffb35c';
     for (const e of embers) {
       e.y -= e.v * dt; e.x += Math.sin(t + e.f) * e.d * dt; e.f += dt * 3;
       if (e.y < -10) Object.assign(e, ember(false));

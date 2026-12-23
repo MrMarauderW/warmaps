@@ -16,6 +16,7 @@
   --map-label: #e9dcc0; --map-ink: #120d08; --map-ring: #1a140e; --map-ring-inner: #5a4a30; --map-plate: #120d08; --map-plate-line: #8a6a36;
   --map-lane-ink: #0c0805; --map-orbit: #8a6a36; --pin-bg: #e6d6b3; --pin-bg-hover: #f2e6c8; --pin-line: #1a140e; --map-gold: #e3c27a; --gold-line: #c9a052;
   --hexgrid: #1a140e;
+  --field: #0e0a06; --notes: #d8cbb0; --track: #2c2316; --tl-card: 24, 14, 6; --tl-node: #1a1006; --tl-text: #ecdfc6; --tl-muted: #c4b08c; /* form boxes, notes, empty bars, the timeline */
   --shade: #000a; /* drop shadows and the dimmed backdrop behind dialogs */
 }
 * { box-sizing: border-box; }
@@ -43,7 +44,7 @@ button:focus-visible, .button:focus-visible, a:focus-visible, summary:focus-visi
 button.danger { color: var(--danger); border-color: #4a2425; background: #1a1012; }
 button.block { width: 100%; margin-top: 10px; }
 input, select, textarea {
-  width: 100%; background: #0e0a06; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px;
+  width: 100%; background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px;
 }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
 input[type=color] { padding: 2px; height: 34px; cursor: pointer; }
@@ -74,7 +75,10 @@ textarea { resize: vertical; }
 /* layout */
 main { display: grid; grid-template-columns: 1fr 360px; min-height: 0; }
 #stage { position: relative; min-height: 0; overflow: hidden; background: var(--stage); }
-#map { width: 100%; height: 100%; display: block; touch-action: none; -webkit-user-select: none; -moz-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; cursor: grab; }
+/* the still scenery has its own layer, so animations on the map above don't repaint it */
+#scenery { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; will-change: transform; }
+body.timeline-open #map, body.timeline-open #scenery { visibility: hidden; }
+#map { position: relative; width: 100%; height: 100%; display: block; touch-action: none; -webkit-user-select: none; -moz-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; cursor: grab; }
 #map.panning { cursor: grabbing; }
 #map[data-tool=system], #map[data-tool=planet], #map[data-tool=pin] { cursor: crosshair; }
 #map[data-tool=delete] { cursor: not-allowed; }
@@ -96,8 +100,8 @@ main { display: grid; grid-template-columns: 1fr 360px; min-height: 0; }
 .system.lanestart .selring { opacity: 1; stroke: var(--accent); }
 .system:hover .ring { stroke-width: 4; }
 .label { font-family: var(--display); fill: var(--map-label); font-weight: 700; text-anchor: middle; letter-spacing: .08em; paint-order: stroke; stroke: var(--map-ink); stroke-width: 4px; stroke-linejoin: round; pointer-events: none; text-transform: uppercase; }
-.system .label, .planet .label, .pinlabel { font-size: 15px; }
-.planet .label { text-transform: none; letter-spacing: .04em; }
+.names .label, .pinlabel { font-size: 15px; }
+.planetnames .label { text-transform: none; letter-spacing: .04em; }
 .badge { color: var(--map-gold); fill: var(--map-gold); pointer-events: none; }
 .badge circle { fill: var(--map-ink); stroke: var(--gold-line); stroke-width: 1.2; }
 .badge text { color: var(--map-gold); fill: var(--map-gold); font-size: 13px; font-weight: 700; paint-order: stroke; stroke: #05070c; stroke-width: 3px; }
@@ -139,7 +143,7 @@ main { display: grid; grid-template-columns: 1fr 360px; min-height: 0; }
 #panel h3 { margin: 20px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
 .muted { color: var(--muted); }
 .small { font-size: 13px; }
-.notes { white-space: normal; color: #c3cde0; background: var(--panel-2); border-left: 3px solid var(--line); padding: 8px 10px; border-radius: 4px; }
+.notes { white-space: normal; color: var(--notes); background: var(--panel-2); border-left: 3px solid var(--line); padding: 8px 10px; border-radius: 4px; }
 .field { display: block; margin-bottom: 10px; }
 .field > span { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 3px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -153,7 +157,7 @@ main { display: grid; grid-template-columns: 1fr 360px; min-height: 0; }
 .list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .list a { display: inline-flex; align-items: center; gap: 6px; color: var(--text); text-decoration: none; }
 .list a:hover { color: var(--accent); }
-.bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: #2a3344; }
+.bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--track); }
 .score { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
 .score th { text-align: left; color: var(--muted); font-weight: 500; font-size: 12px; padding: 4px; }
 .score td { padding: 5px 4px; border-top: 1px solid var(--line); }
@@ -238,7 +242,7 @@ dialog summary { cursor: pointer; color: var(--accent); }
   #crumbs:has(.cur:only-child) { display: none; }
   #campaign { grid-column: 1 / -1; grid-row: 3; max-width: none; padding: 4px 6px; font-size: 14px; }
   .logo { width: 24px; height: 24px; }
-  .system .label, .planet .label, .pinlabel { font-size: 17px; }
+  .names .label, .pinlabel { font-size: 17px; }
   .actions button { padding: 6px 10px; }
   .list li { padding: 10px 0; }
   .summary li { margin: 10px 0; }
@@ -294,6 +298,7 @@ body[data-theme=necron] {
   --map-label: #b8ffd6; --map-ink: #020403; --map-ring: #08120d; --map-ring-inner: #1f5a3c; --map-plate: #040705; --map-plate-line: #46f08a;
   --map-lane-ink: #000; --map-orbit: #46f08a; --pin-bg: #0b1a12; --pin-bg-hover: #12281c; --pin-line: #46f08a; --map-gold: #7dffb0; --gold-line: #46f08a;
   --hexgrid: #000;
+  --field: #060c09; --notes: #b9dcca; --track: #14261c; --tl-card: 4, 18, 11; --tl-node: #04120a; --tl-text: #d2f2e0; --tl-muted: #86b89d;
 }
 body[data-theme=necron] .label, body[data-theme=necron] .cartouche text { letter-spacing: .14em; font-weight: 500; }
 body[data-theme=necron] .label { filter: drop-shadow(0 0 3px #46f08a66); }
@@ -311,6 +316,7 @@ body[data-theme=drukhari] {
   --map-label: #efdcff; --map-ink: #07030b; --map-ring: #12081a; --map-ring-inner: #4a2a5e; --map-plate: #08040c; --map-plate-line: #3fe0c5;
   --map-lane-ink: #050208; --map-orbit: #c06cff; --pin-bg: #170c20; --pin-bg-hover: #24122f; --pin-line: #c06cff; --map-gold: #3fe0c5; --gold-line: #3fe0c5;
   --hexgrid: #07030b;
+  --field: #0a0610; --notes: #d3c1df; --track: #261733; --tl-card: 14, 6, 24; --tl-node: #0b0716; --tl-text: #ddd6f3; --tl-muted: #b9b0d6;
 }
 body[data-theme=drukhari] .label { font-size: 17px; letter-spacing: .06em; }
 body[data-theme=drukhari] #title { letter-spacing: .06em; font-size: 22px; }
@@ -318,11 +324,44 @@ body[data-theme=drukhari] #panel h2 { font-size: 24px; }
 body[data-theme=drukhari] button, body[data-theme=drukhari] .chip { border-radius: 2px 10px 2px 10px; }
 body[data-theme=drukhari] .battle, body[data-theme=drukhari] .card { border-radius: 2px 16px 2px 16px; }
 
+/* Chaos Knights profile (original artwork): black iron, trophy chains and furnace-glow */
+body[data-theme=knights] {
+  --bg: #0a0505; --panel: #120a09; --panel-2: #1c100e; --line: #43271f; --text: #f3dfd4; --muted: #b48d7e;
+  --accent: #ff6a35; --accent-hover: #ff8c60; --on-accent: #1a0602; --danger: #ffc23d;
+  --display: 'New Rocker', 'Cinzel', Georgia, serif;
+  --hover: #2c1712; --hover-line: #8a3f28; --overlay: #0d0706e8; --overlay-line: #6a3426; --tool-on: #35160d; --toast-bg: #28110b;
+  --topbar-a: #1c100d; --topbar-b: #080404; --topbar-line: #6a3426; --stage: #070303;
+  --map-label: #ffe0cf; --map-ink: #0c0504; --map-ring: #170b09; --map-ring-inner: #6a3426; --map-plate: #0d0706; --map-plate-line: #b9a79c;
+  --map-lane-ink: #060202; --map-orbit: #ff6a35; --pin-bg: #1e100d; --pin-bg-hover: #301812; --pin-line: #ff6a35; --map-gold: #ffb02e; --gold-line: #ffb02e;
+  --hexgrid: #0c0504;
+  --field: #0d0605; --notes: #e0c6ba; --track: #33190f; --tl-card: 26, 9, 5; --tl-node: #1a0805; --tl-text: #f3dfd4; --tl-muted: #c79f8f;
+}
+body[data-theme=knights] #title, body[data-theme=knights] #panel h2, body[data-theme=knights] .label, body[data-theme=knights] .pinlabel, body[data-theme=knights] .cartouche text { font-weight: 400; }
+body[data-theme=knights] .label { letter-spacing: .05em; font-size: 16px; }
+body[data-theme=knights] #title { letter-spacing: .06em; font-size: 21px; }
+body[data-theme=knights] #panel h2 { font-size: 23px; }
+body[data-theme=knights] button, body[data-theme=knights] input, body[data-theme=knights] select, body[data-theme=knights] textarea, body[data-theme=knights] .chip, body[data-theme=knights] dialog { border-radius: 0; }
+body[data-theme=knights] button { border-bottom-width: 2px; }
+/* cards are armour plates: a heavy hot edge on the left and one corner sheared off */
+body[data-theme=knights] .battle, body[data-theme=knights] .card, body[data-theme=knights] .counter, body[data-theme=knights] .jrow {
+  border-radius: 0; border-left: 4px solid; border-image: linear-gradient(180deg, #ff6a35, #5a2416 55%, #43271f) 1;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%);
+}
+/* the Great Awakening: glyph cells that power up. the Thirst: slanted veins that fill */
+.counter.waking .faith-bar i { height: 14px; border-radius: 0; background: #12281c; clip-path: polygon(3px 0, 100% 0, 100% calc(100% - 3px), calc(100% - 3px) 100%, 0 100%, 0 3px); box-shadow: none; }
+.counter.waking .faith-bar i.on { background: linear-gradient(180deg, #d8fff0, #46f08a 40%, #1f8a52); }
+.counter.thirst .faith-bar i { height: 16px; border-radius: 0; background: #2a1735; clip-path: polygon(45% 0, 100% 0, 55% 100%, 0 100%); box-shadow: none; }
+.counter.thirst .faith-bar i.on { background: linear-gradient(180deg, #ffc4ec, #ff4f8b 45%, #7a1a5a); }
+/* dread: a row of spikes heating up from left to right */
+.counter.dread .faith-bar i { height: 20px; border-radius: 0; background: #3a201a; clip-path: polygon(50% 0, 100% 100%, 0 100%); box-shadow: none; }
+.counter.dread .faith-bar i.on { background: linear-gradient(180deg, #ffe0a0, #ff6a35 45%, #8a2412); }
+
 /* army ambience (interface) */
 @keyframes nec-flicker { 0%, 100% { text-shadow: 0 0 6px #46f08a66; } 47% { text-shadow: 0 0 14px #46f08acc; } 48% { text-shadow: none; opacity: .75; } 49% { text-shadow: 0 0 10px #46f08aaa; opacity: 1; } }
 @keyframes nec-scan { from { transform: translateX(-30%); } to { transform: translateX(130%); } }
 @keyframes dru-shimmer { 0%, 100% { text-shadow: 0 0 4px #c06cff44; } 50% { text-shadow: 0 0 12px #c06cffaa, 0 0 2px #3fe0c5; } }
 @keyframes dru-edge { 0%, 100% { opacity: .2; } 50% { opacity: .9; } }
+@keyframes kni-heat { 0%, 100% { opacity: .82; } 6% { opacity: 1; } 40% { opacity: .9; } }
 body[data-theme=necron] #topbar { position: relative; overflow: hidden; }
 body[data-theme=necron] #topbar::after { content: ''; position: absolute; left: 0; bottom: 0; height: 1px; width: 35%; background: linear-gradient(90deg, transparent, #7dffb0, transparent); animation: nec-scan 6s linear infinite; pointer-events: none; }
 body[data-theme=necron] .logo { animation: nec-flicker 5s infinite; }
@@ -330,11 +369,35 @@ body[data-theme=drukhari] #title { animation: dru-shimmer 6s ease-in-out infinit
 body[data-theme=drukhari] .tabs button.on { position: relative; }
 body[data-theme=drukhari] .tabs button.on::after { content: ''; position: absolute; left: 20%; right: 20%; bottom: -2px; height: 2px; background: linear-gradient(90deg, transparent, #3fe0c5, transparent); animation: dru-edge 3s ease-in-out infinite; }
 body[data-theme=drukhari] button.primary:hover { box-shadow: 0 0 12px #c06cff88; }
+body[data-theme=knights] #title { text-shadow: 0 0 9px #ff5a2a77; animation: kni-heat 3.8s ease-out infinite; }
+body[data-theme=knights] .logo { border-radius: 0; clip-path: polygon(50% 0, 100% 26%, 86% 100%, 50% 82%, 14% 100%, 0 26%); }
+body[data-theme=knights] #topbar { position: relative; }
+/* saw teeth hanging off the top bar, hot in places */
+body[data-theme=knights] #topbar::after { content: ''; position: absolute; left: 0; right: 0; bottom: -7px; height: 6px; z-index: 1; pointer-events: none; opacity: .85;
+  background: linear-gradient(90deg, #4a2a20, #ff6a35, #4a2a20, #ffb02e, #4a2a20);
+  -webkit-mask: linear-gradient(115deg, #000 48%, transparent 50%) 0 0 / 14px 6px repeat-x; mask: linear-gradient(115deg, #000 48%, transparent 50%) 0 0 / 14px 6px repeat-x; }
+body[data-theme=knights] #side { box-shadow: inset 4px 0 14px #ff3a1214; }
+body[data-theme=knights] button.primary:hover { box-shadow: 0 0 14px #ff6a3588; }
 
 .changelog { list-style: none; padding: 0; margin: 0; }
 .changelog li { display: flex; flex-direction: column; gap: 1px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 dialog .changelog { max-height: 60vh; overflow-y: auto; }
 #palette button.txt { width: auto; padding: 0 10px; font-size: 13px; }
+
+/* every army has the same set of touches: its own logo shape, top-bar edge, tab marker and button glow */
+body[data-theme] .logo { border: 0; background: radial-gradient(circle, var(--accent) 0 16%, var(--bg) 20% 40%, var(--accent) 44%); }
+body[data-theme=original] .logo { border-radius: 0; clip-path: polygon(38% 0, 62% 0, 65% 14%, 82% 8%, 92% 26%, 82% 38%, 100% 50%, 82% 62%, 92% 74%, 82% 92%, 65% 86%, 62% 100%, 38% 100%, 35% 86%, 18% 92%, 8% 74%, 18% 62%, 0 50%, 18% 38%, 8% 26%, 18% 8%, 35% 14%); }
+body[data-theme=necron] .logo { border-radius: 0; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+body[data-theme=drukhari] .logo { border-radius: 0; clip-path: polygon(50% 0, 60% 36%, 100% 22%, 68% 52%, 84% 100%, 50% 72%, 16% 100%, 32% 52%, 0 22%, 40% 36%); }
+body[data-theme=drukhari] #topbar { position: relative; }
+body[data-theme=drukhari] #topbar::after { content: ''; position: absolute; left: 0; right: 0; bottom: -9px; height: 8px; z-index: 1; pointer-events: none; opacity: .8;
+  background: linear-gradient(90deg, #6a2a9a, #c06cff, #6a2a9a, #3fe0c5, #6a2a9a);
+  -webkit-mask: radial-gradient(circle at 0 100%, transparent 7.5px, #000 8px) 0 0 / 22px 8px repeat-x; mask: radial-gradient(circle at 0 100%, transparent 7.5px, #000 8px) 0 0 / 22px 8px repeat-x; }
+body[data-theme=original] .tabs button.on { background: linear-gradient(0deg, #ffb44a22, transparent 70%); }
+body[data-theme=necron] .tabs button.on { background: repeating-linear-gradient(0deg, #46f08a14 0 1px, transparent 1px 4px); }
+body[data-theme=knights] .tabs button.on { background: linear-gradient(0deg, #ff5a2a2e, transparent 60%); }
+body[data-theme=original] button.primary:hover { box-shadow: 0 0 12px #ffb44a77; }
+body[data-theme=necron] button.primary:hover { box-shadow: 0 0 12px #46f08a88; }
 
 /* storytelling journal */
 .private { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; border: 1px dashed var(--line); border-radius: 6px; padding: 6px 8px; }
@@ -445,7 +508,7 @@ ol.objectives li p { margin: 4px 0 0; }
 /* Campaign timeline: its own view over map and side panel. A single line runs left to right through the warp;
    cards alternate above and below it so neighbours never overlap. */
 main { position: relative; }
-#timeline-view { position: absolute; inset: 0; z-index: 40; overflow: hidden; background: #030208; color: #eee8ff;
+#timeline-view { position: absolute; inset: 0; z-index: 40; overflow: hidden; background: #030208; color: var(--text);
   animation: warp-in .45s ease-out; }
 @keyframes warp-in { from { opacity: 0; transform: scale(1.06); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
 #warp { position: absolute; inset: 0; width: 100%; height: 100%; display: block; contain: strict; }
@@ -456,7 +519,7 @@ main { position: relative; }
 .tlv-head button { background: #0009; }
 .tlv-head h2 { margin: 0; font-size: 22px; letter-spacing: .08em; text-transform: uppercase; text-shadow: 0 0 12px var(--accent); }
 .tlv-head p { margin: 2px 0 0; }
-#timeline-view .muted { color: #b9b0d6; }
+#timeline-view .muted { color: var(--tl-muted); }
 #timeline-close { font-size: 22px; line-height: 1; padding: 4px 12px; background: #0008; }
 .tlv-tools #tl-addpin { max-width: 360px; }
 .tlv-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 24px; }
@@ -468,17 +531,17 @@ main { position: relative; }
   box-shadow: 0 0 10px var(--accent), 0 0 24px color-mix(in srgb, var(--accent) 50%, transparent); }
 .tlv-item { flex: 0 0 170px; display: grid; grid-template-rows: 1fr auto 1fr; align-items: center; justify-items: center; position: relative; min-height: 460px; }
 .tlv-node { grid-row: 2; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; position: relative; z-index: 1;
-  background: #0b0716; color: var(--c, var(--accent)); border: 2px solid var(--c, var(--accent));
+  background: var(--tl-node); color: var(--c, var(--accent)); border: 2px solid var(--c, var(--accent));
   box-shadow: 0 0 12px var(--c, var(--accent)); }
 .tlv-pin .tlv-node { border-radius: 6px; transform: rotate(45deg); }
 .tlv-pin .tlv-node svg { transform: rotate(-45deg); }
-.tlv-start .tlv-node, .tlv-end .tlv-node { width: 42px; height: 42px; background: var(--accent); color: #0b0716; border-color: #fff; }
+.tlv-start .tlv-node, .tlv-end .tlv-node { width: 42px; height: 42px; background: var(--accent); color: var(--tl-node); border-color: #fff; }
 .tlv-now .tlv-node::after { content: ''; position: absolute; inset: -8px; border-radius: inherit; border: 2px solid var(--c, var(--accent)); animation: tlv-pulse 1.8s ease-out infinite; }
 @keyframes tlv-pulse { from { opacity: .9; transform: scale(.8); } to { opacity: 0; transform: scale(1.6); } }
 .tlv-date { font-family: 'Orbitron', 'Chakra Petch', monospace; letter-spacing: .06em; color: #fff; }
-.tlv-nowtag { background: var(--accent); color: #0b0716; padding: 0 5px; border-radius: 3px; letter-spacing: .1em; }
+.tlv-nowtag { background: var(--accent); color: var(--tl-node); padding: 0 5px; border-radius: 3px; letter-spacing: .1em; }
 .tlv-card { width: 290px; margin: 0 -60px; padding: 10px 12px; border-radius: 8px; position: relative;
-  background: rgba(10, 6, 24, .86); border: 1px solid rgba(255, 255, 255, .14);
+  background: rgba(var(--tl-card), .88); border: 1px solid rgba(255, 255, 255, .14);
   border-top: 3px solid var(--c, var(--accent)); box-shadow: 0 6px 24px #0009; }
 .tlv-card::after { content: ''; position: absolute; left: 50%; width: 2px; height: 22px; background: var(--c, var(--accent)); opacity: .7; }
 .up .tlv-card { grid-row: 1; align-self: end; margin-bottom: 22px; }
@@ -487,7 +550,7 @@ main { position: relative; }
 .down .tlv-card::after { bottom: 100%; }
 .tlv-kicker { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--c, var(--accent)); display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
 .tlv-card h3 { margin: 2px 0 4px; font-size: 16px; color: #fff; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
-.tlv-lore { margin: 0 0 6px; font-style: italic; font-size: 13px; line-height: 1.45; color: #ddd6f3;
+.tlv-lore { margin: 0 0 6px; font-style: italic; font-size: 13px; line-height: 1.45; color: var(--tl-text);
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; overflow: hidden; overflow-wrap: anywhere; }
 .tlv-meta { font-size: 12px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
 .tlv-meta > span:first-child { white-space: nowrap; }
@@ -500,7 +563,7 @@ main { position: relative; }
 .tlv-hidden { opacity: .45; }
 .tlv-hidden:hover, .tlv-hidden:focus-within { opacity: 1; }
 .tlv-future { flex: 0 0 260px; display: flex; align-items: center; padding-left: 40px; }
-.tlv-future span { font-style: italic; color: #cfc6f0; text-shadow: 0 0 8px var(--accent); transform: translateY(-26px); white-space: nowrap; }
+.tlv-future span { font-style: italic; color: var(--tl-text); text-shadow: 0 0 8px var(--accent); transform: translateY(-26px); white-space: nowrap; }
 body.timeline-open #zoomctl, body.timeline-open #hint { visibility: hidden; }
 /* Big and ultrawide screens: slightly larger cards and text so the line doesn't look lost. */
 @media (min-width: 2400px) and (min-height: 1200px) {

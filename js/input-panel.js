@@ -23,7 +23,7 @@ function setJ(path, value) {
   let o = J();
   for (let i = 0; i < parts.length - 1; i++) {
     const key = parts[i];
-    if (!isObj(o) || !Object.prototype.hasOwnProperty.call(o, key)) return;
+    if (!o || typeof o !== 'object' || !Object.prototype.hasOwnProperty.call(o, key)) return;
     o = o[key];
   }
   const last = parts[parts.length - 1];
@@ -60,7 +60,7 @@ export function wirePanelInput() {
     const el = e.target;
     if (el.dataset.jpath) {
       setJ(el.dataset.jpath, jval(el));
-      if (el.tagName === 'SELECT' || el.type === 'checkbox') { renderPanel(); if (el.dataset.jpath.startsWith('worlds')) renderMap(); }
+      if (el.tagName === 'SELECT' || el.type === 'checkbox') { renderPanel(); if (/^(worlds|allegiance|profileFaction)/.test(el.dataset.jpath) && !STORY_VIEW) renderMap(); }
       return;
     }
     if (el.id === 'j-world') {
@@ -190,6 +190,7 @@ export function wirePanelInput() {
       const c = storyTheme().counters.find(x => x.id === b.dataset.jcount);
       const v = counterValue(c) + Number(b.dataset.delta);
       J().counters[c.id] = clamp(v, c.min, c.max); saveJournal(); renderPanel();
+      if (c.bar && !STORY_VIEW) renderMap(); // the army's bar shows on the map
       return;
     }
     if (b.dataset.jnews) {
