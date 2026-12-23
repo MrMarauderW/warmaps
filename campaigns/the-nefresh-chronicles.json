@@ -23,18 +23,7 @@
       "race": "drukhari"
     }
   ],
-  "systems": [
-    {
-      "id": "sys-2rdxhd",
-      "name": "Nefresh System",
-      "x": 279,
-      "y": 224,
-      "star": "#00ff59",
-      "controller": "",
-      "notes": "",
-      "planets": []
-    }
-  ],
+  "systems": [],
   "lanes": [],
   "pins": [],
   "battles": [],
@@ -43,6 +32,11 @@
       "at": "2026-12-23T09:48:40.530Z",
       "by": "MrMarauderW",
       "text": "System  deleted"
+    },
+    {
+      "at": "2026-12-23T10:25:48.757Z",
+      "by": "MrMarauderW",
+      "text": "System Nefresh System deleted"
     }
   ],
   "gone": {},
