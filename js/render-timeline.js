@@ -150,13 +150,16 @@ function toolbar(d) {
   </div>`;
 }
 
+// The view's title. A campaign already named as a record ("The Nefresh Chronicles") keeps its own name.
+const heading = name => (/\b(chronicles?|sagas?|annals)\b/i.test(name || '') ? name : `Chronicle of ${name || 'the campaign'}`);
+
 export function panelTimeline() {
   const d = D(), list = timelineEntries(d, S.edit), end = d.meta.ended;
   const shown = list.filter(e => e.shown), last = end ? null : shown[shown.length - 1];
   const nB = shown.filter(e => e.kind === 'battle').length, nE = shown.length - nB;
   const count = [`${nB} battle${nB === 1 ? '' : 's'}`, nE ? `${nE} event${nE === 1 ? '' : 's'}` : '', end ? 'the campaign is over' : ''].filter(Boolean).join(' · ');
   let h = `<header class="tlv-head">
-    <div><h2>Chronicle of ${esc(d.meta.name || 'the campaign')}</h2><p class="muted">${count}</p></div>
+    <div><h2>${esc(heading(d.meta.name))}</h2><p class="muted">${count}</p></div>
     <div class="row">
       ${shown.length > 3 ? '<button data-tl-jump="start" title="Back to where the campaign began">&#10229; Start</button><button data-tl-jump="now" title="Jump to the latest entry">Now &#10230;</button>' : ''}
       <button id="timeline-close" title="Back to the map (Esc)" aria-label="Close the timeline">&times;</button>
