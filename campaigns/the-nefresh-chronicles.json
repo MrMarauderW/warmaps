@@ -1,0 +1,33 @@
+{
+  "meta": {
+    "name": "THE NEFRESH CHRONICLES",
+    "subtitle": ""
+  },
+  "factions": [
+    {
+      "id": "imperium",
+      "name": "Imperium",
+      "color": "#e8b84a",
+      "race": "imperium"
+    },
+    {
+      "id": "necrons",
+      "name": "Necrons",
+      "color": "#3ee88b",
+      "race": "necrons"
+    },
+    {
+      "id": "drukhari",
+      "name": "Drukhari",
+      "color": "#9a5cff",
+      "race": "drukhari"
+    }
+  ],
+  "systems": [],
+  "lanes": [],
+  "pins": [],
+  "battles": [],
+  "log": [],
+  "gone": {},
+  "version": 2
+}

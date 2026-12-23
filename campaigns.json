@@ -4,5 +4,11 @@
     "name": "Test",
     "status": "active",
     "created": "2026-12-04"
+  },
+  {
+    "slug": "the-nefresh-chronicles",
+    "name": "THE NEFRESH CHRONICLES",
+    "status": "active",
+    "created": "2026-12-23"
   }
 ]
