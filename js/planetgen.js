@@ -65,6 +65,12 @@ export const FEATURES = {
   coven:       { name: 'Torture coven' },
   docks:       { name: 'Dock-spurs' },
   webway:      { name: 'Webway gate' },
+  dreadkeep:   { name: 'Dread keep' },
+  warpforge:   { name: 'Warp forge' },
+  chainyard:   { name: 'Chain yard' },
+  trophyfield: { name: 'Trophy field' },
+  graveyard:   { name: 'Engine graveyard' },
+  hellmaw:     { name: 'Hellmaw gate' },
 };
 
 /* ---------- capital worlds ----------
@@ -86,6 +92,11 @@ export const SEATS = {
     name: 'Drukhari kabal stronghold', centre: 'kabalspire',
     ground: [[0.18, ['basalt']], [0.5, ['sprawl', 'basalt']], [0.75, ['ash', 'rock', 'basalt']], [9, ['ash', 'rock', 'waste']]],
     inner: [['arena', 1, 1], ['fleshmarket', 1, 1], ['coven', 1, 1]], middle: [['docks', 2, 1]], outer: [['webway', 2, 1], ['ruins', 1, 0]],
+  },
+  chaosknights: {
+    name: 'Chaos Knights dread keep', centre: 'dreadkeep',
+    ground: [[0.2, ['basalt']], [0.48, ['ash', 'basalt', 'basalt']], [0.74, ['lava', 'basalt', 'ash', 'rock']], [9, ['lava', 'ash', 'waste', 'rock']]],
+    inner: [['warpforge', 2, 1], ['chainyard', 2, 1]], middle: [['trophyfield', 2, 1]], outer: [['hellmaw', 2, 1], ['graveyard', 2, 1]],
   },
 };
 const OBJECTIVES = {
@@ -110,6 +121,13 @@ const OBJECTIVES = {
   vats:      { seat: 'drukhari', name: 'Regeneration vats', effect: 'Defending units wholly within 6" of this objective ignore each lost wound on a roll of 6.' },
   spurs:     { seat: 'drukhari', name: 'Raider moorings', effect: 'Once per battle round, one defending vehicle adds 2" to its move.' },
   veil:      { seat: 'drukhari', name: 'Shadow veil', effect: 'Defending units within 6" of this objective count as in cover against ranged attacks.' },
+  // Chaos Knights
+  overload:  { seat: 'chaosknights', name: 'Warp forge furnace', effect: 'Once per battle round, one defending vehicle within 6" of this objective may re-roll one wound roll or one damage roll.' },
+  harpoon:   { seat: 'chaosknights', name: 'Harpoon chains', effect: 'Once per battle round, pick one enemy vehicle or monster within 12" of this objective: its move is halved until the end of its next turn.' },
+  dreadbell: { seat: 'chaosknights', name: 'Bell of dread', effect: 'Enemy units within 12" of this objective subtract 1 from their morale (battle-shock) tests.' },
+  pledge:    { seat: 'chaosknights', name: 'Altar of pledges', effect: 'Once per battle, after a defending unit destroys an enemy unit in melee, the defender gains one extra command point.' },
+  slag:      { seat: 'chaosknights', name: 'Slag vents', effect: 'Each enemy unit that ends a move within 3" of this objective rolls a die: on a 1 it suffers D3 mortal wounds.' },
+  spite:     { seat: 'chaosknights', name: 'Spiteful wrecks', effect: 'When a defending vehicle within 12" of this objective is destroyed, roll a die: on a 4+ it may shoot or fight once before it is removed.' },
 };
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -531,16 +549,24 @@ export function mapDefs(factions = [], chart = {}) {
     <symbol id="f-coven" viewBox="0 0 20 20"><path d="M3 18a7 7 0 0 1 14 0z" fill="#2f2533" stroke="${INK}" stroke-width="1.2"/><path d="M10 11V4M6 12.5L3.5 7M14 12.5L16.5 7" stroke="${INK}" stroke-width="1.2" stroke-linecap="round"/><circle cx="10" cy="15" r="1.4" fill="#b98ce8"/></symbol>
     <symbol id="f-docks" viewBox="0 0 20 20"><path d="M10 19V3" stroke="${INK}" stroke-width="2"/><path d="M10 6c3 0 5-1 7-3M10 10c-3 0-5-1-7-3M10 14c3 0 5-1 7-3" fill="none" stroke="#b98ce8" stroke-width="1.3" stroke-linecap="round"/></symbol>
     <symbol id="f-webway" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5" fill="#1c1626" stroke="${INK}" stroke-width="1.2"/><circle cx="10" cy="10" r="4.5" fill="none" stroke="#b98ce8" stroke-width="1.2"/><circle cx="10" cy="10" r="1.6" fill="#e4d2ff"/></symbol>
+    <symbol id="f-dreadkeep" viewBox="0 0 20 20"><path d="M2.5 18.5V9l1.5-4 1.5 4v2H8V6l2-4.5L12 6v5h2.5V9L16 5l1.5 4v9.5z" fill="#3b2b28" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round"/><path d="M8 18.5v-3l2-2 2 2v3z" fill="#ff7a35" stroke="${INK}" stroke-width=".8"/><path d="M9 8.5h2M4 12v2M16 12v2" stroke="#ff7a35" stroke-width="1.1"/></symbol>
+    <symbol id="f-warpforge" viewBox="0 0 20 20"><path d="M3 18L5 8h10l2 10z" fill="#46332e" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round"/><path d="M5.5 8V3h2.5v5M12 8V4.5h2.5V8" fill="#2a1e1c" stroke="${INK}" stroke-width="1"/><path d="M7 16.5c0-3 1.5-3 3-6 1.5 3 3 3 3 6z" fill="#ff7a35" stroke="${INK}" stroke-width=".7"/><path d="M8.8 16.5c0-1.5.6-1.8 1.2-3 .6 1.2 1.2 1.5 1.2 3z" fill="#ffd070"/></symbol>
+    <symbol id="f-chainyard" viewBox="0 0 20 20"><path d="M3 18V5M17 18V5" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/><path d="M3 5l-1-2.5M17 5l1-2.5" stroke="${INK}" stroke-width="1.3"/><path d="M3 6q7 8 14 0M3 12q7 6 14 0" fill="none" stroke="${INK}" stroke-width="2.8"/><path d="M3 6q7 8 14 0M3 12q7 6 14 0" fill="none" stroke="#c98a6a" stroke-width="1.5" stroke-dasharray="2 1.1"/></symbol>
+    <symbol id="f-trophyfield" viewBox="0 0 20 20"><path d="M5 18.5V6M10 18.5V3M15 18.5V7" stroke="${INK}" stroke-width="1.5"/><path d="M2.8 6h4.4v3.2L5 11.5 2.8 9.2zM7.5 3h5v3.6L10 9.4 7.5 6.6zM12.8 7h4.4v3.2L15 12.5l-2.2-2.3z" fill="#a8553a" stroke="${INK}" stroke-width="1" stroke-linejoin="round"/><path d="M9 4l2 3.5M4 7l1.5 2.5M16 8l-1.5 2.5" stroke="${PARCH}" stroke-width=".8"/></symbol>
+    <symbol id="f-graveyard" viewBox="0 0 20 20"><path d="M2 18q8-4 16 0z" fill="#4a3a33" stroke="${INK}" stroke-width="1.1"/><path d="M6 15.5L4.5 9l3-4 4 1.5 1.5 5-2 4.5z" fill="#6b5348" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round"/><path d="M6.3 9.5l4.6-.8" stroke="#ff7a35" stroke-width="1.2"/><path d="M13 15.5l3-9 1.5 1" fill="none" stroke="${INK}" stroke-width="1.5" stroke-linecap="round"/></symbol>
+    <symbol id="f-hellmaw" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="#2a1512" stroke="${INK}" stroke-width="1.2"/><path d="M10 5.5c1 2.5 3.5 3 3.5 6a3.5 3.5 0 0 1-7 0c0-2 1-2.5 1.5-4 .8.6 1 1 1 1.6.8-.9 1-2 1-3.6z" fill="#ff7a35"/><path d="M3 6l3.2 1.6L6.5 3.4 9 6l1-4.5L11 6l2.5-2.6.3 4.2L17 6M3 14l3.2-1.6.3 4.2L9 14l1 4.5L11 14l2.5 2.6.3-4.2L17 14" fill="#cdbcae" stroke="${INK}" stroke-width=".7" stroke-linejoin="round"/></symbol>
     <symbol id="f-station" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5" fill="none" stroke="${INK}" stroke-width="1.4"/><path d="M10 2.5l3 7.5-3 7.5-3-7.5z" fill="${PARCH}" stroke="${INK}" stroke-width="1.1"/></symbol>
     <symbol id="f-storm" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="#5a3420" fill-opacity=".85" stroke="${INK}" stroke-width="1"/><path d="M10 10m-5 0a5 5 0 1 0 5-5M10 10m-2.4 0a2.4 2.4 0 1 1 2.4 2.4" fill="none" stroke="${PARCH}" stroke-width="1.3"/></symbol>
     <symbol id="f-outpost" viewBox="0 0 20 20"><path d="M5.5 18V3" stroke="${INK}" stroke-width="1.6"/><path d="M5.5 3.5h10l-3 3.2 3 3.3h-10z" fill="#9e2b25" stroke="${INK}" stroke-width="1.1"/><path d="M3 18h6" stroke="${INK}" stroke-width="1.6"/></symbol>`;
 }
 
+// How big city, tomb and forge drawings are on an n×n map.
+const featureSize = n => 16 * clamp(n / 24, 1, 2.2);
 const WATERISH = new Set(['deep', 'water', 'lake', 'lava', 'sludge']);
 
 /**
  * SVG for the whole map.
- * opts: { selected: {q, r}, territory: { "q,r": factionId }, factions: [{id, safe, color, name}], title, subtitle }
+ * opts: { territory: { "q,r": factionId }, factions: [{id, safe, color, name}], title, subtitle }
  */
 export function planetSVG(map, opts = {}) {
   const n = map.n, b = mapBounds(n);
@@ -598,19 +624,11 @@ export function planetSVG(map, opts = {}) {
     o += '</g>';
   }
   // features
-  const fs = 16 * clamp(n / 24, 1, 2.2);
+  const fs = featureSize(n);
   o += '<g class="features">' + map.tiles.filter(t => t.feature).map(t => {
     const [cx, cy] = hexCenter(t.q, t.r);
     return `<use href="#f-${t.feature}" x="${(cx - fs / 2).toFixed(1)}" y="${(cy - fs / 2).toFixed(1)}" width="${fs.toFixed(1)}" height="${fs.toFixed(1)}"><title>${FEATURES[t.feature].name}</title></use>`;
   }).join('') + '</g>';
-  // secondary objectives on capital worlds: numbered badges
-  if (map.objectives?.length) {
-    const br = 6 * clamp(n / 24, 1, 1.8);
-    o += '<g class="objectives">' + map.objectives.map(ob => {
-      const [cx, cy] = hexCenter(ob.q, ob.r), x = cx + fs * 0.42, y = cy - fs * 0.42;
-      return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><title>${ob.n}. ${ob.name}: ${ob.effect}</title><path d="M0 ${-br}L${br} 0L0 ${br}L${-br} 0Z" fill="#1a1206" stroke="#e6c27a" stroke-width="1.2"/><text text-anchor="middle" dy="${(br * 0.38).toFixed(1)}" font-size="${(br * 1.15).toFixed(1)}" font-weight="700" fill="#e6c27a">${ob.n}</text></g>`;
-    }).join('') + '</g>';
-  }
   // aged paper + vignette, then the army profile's tint: full-map layers that ignore clicks
   const cover = attrs => `<rect x="0" y="0" width="${b.w.toFixed(1)}" height="${b.h.toFixed(1)}" ${attrs} pointer-events="none"/>`;
   o += cover('filter="url(#paper)" style="mix-blend-mode:multiply" opacity=".45"');
@@ -620,7 +638,21 @@ export function planetSVG(map, opts = {}) {
     if (opts.overlay.scan) o += cover('fill="url(#scanlines)" opacity=".5"');
   }
   o += '</g>';
-  if (opts.selected) o += `<path class="hexsel" d="${hexD(opts.selected.q, opts.selected.r)}"/>`;
+  return o;
+}
+
+/** What sits on top of the still chart: a capital's numbered objectives (with their tooltips) and the selected hex. */
+export function planetMarks(map, selected) {
+  const n = map.n, fs = featureSize(n);
+  let o = '';
+  if (map.objectives?.length) {
+    const br = 6 * clamp(n / 24, 1, 1.8);
+    o += '<g class="objectives">' + map.objectives.map(ob => {
+      const [cx, cy] = hexCenter(ob.q, ob.r), x = cx + fs * 0.42, y = cy - fs * 0.42;
+      return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><title>${ob.n}. ${ob.name}: ${ob.effect}</title><path d="M0 ${-br}L${br} 0L0 ${br}L${-br} 0Z" fill="#1a1206" stroke="#e6c27a" stroke-width="1.2"/><text text-anchor="middle" dy="${(br * 0.38).toFixed(1)}" font-size="${(br * 1.15).toFixed(1)}" font-weight="700" fill="#e6c27a">${ob.n}</text></g>`;
+    }).join('') + '</g>';
+  }
+  if (selected) o += `<path class="hexsel" d="${hexD(selected.q, selected.r)}"/>`;
   return o;
 }
 

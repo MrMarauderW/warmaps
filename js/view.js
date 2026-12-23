@@ -6,6 +6,8 @@ import { curPlanet, curSys, D, resolveSel, S } from './state.js';
 import { planetMap } from './data.js';
 
 export const svg = $('#map');
+// The still scenery behind the map (see render-map.js). It always shows the same view as the map itself.
+export const scenery = $('#scenery');
 
 // The area the sector chart covers: every system and open-space pin, with a margin.
 export function sectorBox(sectorPins = D().pins.filter(p => p.scope === 'sector')) {
@@ -30,7 +32,7 @@ export const onZoomRedraw = fn => { redrawForZoom = fn; };
 // Show the current view (S.vb) on the map.
 export function applyVB() {
   const v = S.vb;
-  svg.setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.h}`);
+  for (const el of [scenery, svg]) el.setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.h}`);
   const r = svg.getBoundingClientRect();
   if (r.width && r.height) {
     const k = Math.max(v.w / r.width, v.h / r.height);
@@ -42,6 +44,11 @@ export function applyVB() {
     }
   }
 }
+
+// Hold the map's animations still while it's dragged or zoomed, while the tab is hidden and while the timeline covers it:
+// smoother pans, less battery.
+export const holdAnim = () => svg.pauseAnimations?.();
+export const resumeAnim = () => { if (!document.hidden && !S.timelineOpen) svg.unpauseAnimations?.(); };
 
 // Fit the whole sector, system or planet on screen.
 export function fit() {

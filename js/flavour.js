@@ -86,15 +86,138 @@ const LINES = {
   },
 };
 
+// Each army with a profile has its own voice: lines for ground it takes, ground it holds and fights it wins,
+// and lines for the times it loses without giving ground.
+const ARMY_LINES = {
+  imperium: {
+    conquest: [
+      'The Aquila is raised over {P}. The shrines are relit before the dead are counted.',
+      '{P} is returned to the light of the Emperor. The pyres burn for a week.',
+      'Bells ring across {P}. The Emperor protects, and today He was seen to.',
+      'Order, tithe and prayer return to {P}, in that order.',
+      'Boots, banners, incense. {P} belongs to the forces of {W}, and to the God-Emperor before them.',
+    ],
+    held: [
+      'They were told to hold {P} until relieved. No relief came. They held.',
+      'The lasguns at {P} glow white with heat, and still the line does not move.',
+      'A priest walks the walls of {P} reading the names of the living. It is a short list.',
+      'The litanies never stop at {P}, and neither do the guns.',
+    ],
+    victory: [
+      'Faith and artillery carry the day at {P}, in roughly equal measure.',
+      'The forces of {W} advance at {P} with a hymn, and the hymn is the last thing the enemy hears.',
+      'The victory at {P} is entered in the rolls. The cost is entered beside it.',
+      'At {P} the forces of {L} are weighed, found wanting, and burned.',
+    ],
+    lost: [
+      'Candles are lit for {P}. There are not enough candles.',
+      'The last vox from {P} is a prayer, unfinished.',
+      'The Administratum lists {P} as an acceptable loss. No one who was there agrees.',
+      'The bells of {P} ring once more by themselves, and stop.',
+    ],
+  },
+  necrons: {
+    conquest: [
+      'Black stone rises through the streets of {P}. It was always there, waiting.',
+      '{P} is not conquered. It is reclaimed.',
+      'The green light goes on under {P}, and it does not go out again.',
+      'Sixty million years late, the rightful owners of {P} come home.',
+      'The stars over {P} are checked against older charts, and found to have drifted. The world is as they left it.',
+    ],
+    held: [
+      'The attackers of {P} cut the same warrior down four times. It is still walking.',
+      'The phalanx at {P} takes one step forward. The assault is over.',
+      'Nothing at {P} shouts, or runs, or tires. The forces of {L} do all three.',
+      'The tombs of {P} count the intruders, then subtract them.',
+    ],
+    victory: [
+      'Gauss light flickers over {P} all night. By morning there is no one left to bury.',
+      'The legions cross {P} at a walk, and the forces of {L} cannot outrun them.',
+      'Scarabs clean the field at {P}. In an hour it is as if no battle was fought.',
+      'The lords of {W} consider {P} a minor correction.',
+    ],
+    lost: [
+      'The fallen at {P} flicker and are gone. Somewhere deep below, they open their eyes.',
+      'The legions fade from {P} without a sound. They have time.',
+      'A victory at {P}, the forces of {W} say. The tombs record it as a delay.',
+      'The gates close beneath {P}. The count begins again from one.',
+    ],
+  },
+  drukhari: {
+    conquest: [
+      'The dark city takes a liking to {P}, which is the worst thing that can happen to a world.',
+      'Barbed spires go up over {P}. The screaming is considered part of the architecture.',
+      '{P} has new masters, and they have all the time in the world for it.',
+      'The gates open over {P} and, this time, they stay open.',
+      'By nightfall {P} has a price, a buyer and a waiting list.',
+    ],
+    held: [
+      'The forces of {L} find {P} undefended, and then find out why.',
+      'The attackers of {P} are allowed in. They are not allowed out.',
+      'Every shadow at {P} has a blade in it.',
+      'The hunt at {P} goes on long after the battle ends.',
+    ],
+    victory: [
+      'The raiders leave {P} laughing. The holds are full.',
+      'It is over at {P} before the alarms finish sounding.',
+      'The forces of {W} call {P} a pleasant evening.',
+      'Those who fell at {P} were the lucky ones. The rest were taken.',
+    ],
+    lost: [
+      'The raiders are gone from {P}, and somewhere in the dark city a debt changes hands.',
+      'Broken skiffs litter {P}. In the shadows, the haemonculi are already bargaining over the pieces.',
+      'Denied at {P}, the raiders slip away hungry. Hungry is worse.',
+      'There will be no trophies from {P}, and someone in the dark city will be made to explain why.',
+    ],
+  },
+  chaosknights: {
+    conquest: [
+      '{P} is trampled flat. The war engines of {W} do not stop to raise a banner.',
+      'Chains bite into the gates of {P} and pull. By nightfall the walls are trophies.',
+      'The ground shook for an hour before anyone saw them. {P} is theirs now.',
+      '{P} kneels before the war engines of {W}. The kneeling does not save it.',
+      'The shields of the fallen hang from iron hulls as {P} burns.',
+    ],
+    held: [
+      'The attackers reach the shadow of the war engines at {P}, and go no further.',
+      'Something vast rises from the smoke at {P}, and the assault becomes a rout.',
+      'The forces of {L} came to {P} to kill giants. The giants are still standing.',
+      'Horns sound over {P}, the War Dogs are loosed, and the assault is ground into the ash.',
+    ],
+    victory: [
+      'War Dogs first, then footfalls, then nothing. The forces of {L} are gone from {P}.',
+      'At {P}, the war engines of {W} walk through the enemy line without slowing.',
+      'New trophies swing from the chains after {P}.',
+      'At {P} the fallen nobles of {W} keep one oath at last: no survivors.',
+    ],
+    lost: [
+      'A war engine falls at {P}, and the ground shakes one last time.',
+      'The giants burn at {P}. The forces of {W} cheer, then listen: something in the wreck is still whispering.',
+      'The forces of {W} learn at {P} that even giants bleed.',
+      'The chains go slack at {P}. In the dark, a new bargain is struck.',
+    ],
+  },
+};
+// Space Marines answer to the Imperium's chronicle.
+const voiceOf = race => ARMY_LINES[race === 'marines' ? 'imperium' : race];
+
 // The flavour line for a battle. names: { winner, loser, attacker, defender }, place: where it was.
+// raider: raiders won it. winner, loser: the two armies' races, for the lines in their own voice.
 // avoid: a Set shared by the cards on one timeline, so neighbours don't get the same line.
-export function battleFlavour(b, names, place, raider, avoid) {
+export function battleFlavour(b, names, place, { raider = false, winner = '', loser = '' } = {}, avoid) {
   if (b.lore) return b.lore;
   const v = { W: names.winner, L: names.loser, A: names.attacker, D: names.defender, P: place || 'the front' };
   const size = battleSize(battlePoints(b)).label;
   let key = 'draw';
   if (b.winner && b.winner !== 'draw') key = b.change ? 'conquest' : raider ? 'raid' : b.winner === 'defender' ? 'held' : 'victory';
-  let line = fill(pick(LINES[key], b.id, avoid), v);
+  // One card in three is told by the loser, if no ground changed hands. Raids mix the raid lines with the raiders' own.
+  let list = LINES[key];
+  if (key !== 'draw') {
+    const own = voiceOf(winner)?.[key === 'raid' ? 'victory' : key], theirs = key !== 'conquest' && voiceOf(loser)?.lost;
+    if (theirs && (!own || hash(b.id + 'v') % 3 === 0)) list = theirs;
+    else if (own) list = key === 'raid' ? [...LINES.raid, ...own] : own;
+  }
+  let line = fill(pick(list, b.id, avoid), v);
   if (size === 'Invasion') line += ' ' + LINES.invasion[0];
   else if (size === 'Skirmish' && hash(b.id + 's') % 3 === 0) line += ' ' + LINES.skirmish[0];
   return line;

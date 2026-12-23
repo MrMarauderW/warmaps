@@ -9,7 +9,9 @@ const PLANET_KINDS = {
   middle: [['temperate', 3], ['hive', 2], ['jungle', 2], ['ocean', 2], ['desert', 1]],
   outer: [['ice', 3], ['gas', 3], ['dead', 2]],
 };
-const HOME_TYPE = { necrons: 'tomb', imperium: 'hive' };
+const HOME_TYPE = { necrons: 'tomb', imperium: 'hive', drukhari: 'dead', chaosknights: 'volcanic' };
+// Armies that travel by gate start with one near home, under their own name for it.
+const GATES = { imperium: 'Warp gate', necrons: 'Dolmen gate', drukhari: 'Webway gate', chaosknights: 'Warp breach' };
 const STARS = ['#ffd27a', '#ffb36b', '#9ecbff', '#ff8a6b', '#fff1c9'];
 const HAZARD_KINDS = Object.keys(HAZARDS);
 const SYL = {
@@ -198,8 +200,8 @@ export function generateCampaign(factions, bounds = { w: 1600, h: 1000 }, { leng
     const h = homes[i]; if (!h) return;
     const a = Math.random() * Math.PI * 2;
     pins.push({ id: `pin-${f.id}-fleet`, scope: 'sector', x: Math.round(h.x + Math.cos(a) * 105), y: Math.round(h.y + Math.sin(a) * 105), icon: 'fleet', faction: f.id, label: `${f.name} fleet`, notes: '' });
-    if (f.race === 'necrons' || f.race === 'drukhari') {
-      pins.push({ id: `pin-${f.id}-gate`, scope: 'sector', x: Math.round(h.x - Math.cos(a) * 110), y: Math.round(h.y - Math.sin(a) * 110), icon: 'portal', faction: f.id, label: f.race === 'necrons' ? 'Dolmen gate' : 'Webway gate', notes: '' });
+    if (Object.hasOwn(GATES, f.race ?? '')) {
+      pins.push({ id: `pin-${f.id}-gate`, scope: 'sector', x: Math.round(h.x - Math.cos(a) * 110), y: Math.round(h.y - Math.sin(a) * 110), icon: 'portal', faction: f.id, label: GATES[f.race], notes: '' });
     }
   });
   const hazards = bell(2, 1, 0, 4);

@@ -39,32 +39,65 @@ function headToHead(me_, them) {
   return r;
 }
 
-// Faith: starts steady, each win lifts it, each defeat wears it down. The stored counter is only a story adjustment.
-// Each result moves faith in proportion to the room left: a win near the top barely lifts it,
-// a defeat near the bottom barely sinks it, so long streaks still show without pinning the bar.
-function faithOf(my, adj = 0) {
-  const r = { w: 0, l: 0 };
-  let v = 5;
+// Each army has one bar driven by its battles, and each moves by its own rules. Battles weigh by points played.
+// start: where it begins (0 to 10). step(v, battle): battle has won, draw, attack and wt (1 at 1000 points).
+// states: level to word, highest first. line(r): the record under the bar.
+const BARS = {
+  // Faith starts steady. Each result moves it in proportion to the room left: a win near the top barely lifts it,
+  // a defeat near the bottom barely sinks it, so long streaks still show without pinning the bar.
+  faith: {
+    start: 5, step: (v, b) => (b.draw ? v : b.won ? v + b.wt * (10 - v) / 5 : v - b.wt * v / 5),
+    states: [[8, 'Zealous'], [4.5, 'Steadfast'], [3, 'Wavering'], [1, 'Faltering'], [0, 'Broken']],
+    line: r => `Battles won ${r.won}, lost ${r.lost}`,
+  },
+  // The Great Awakening (Necrons) never goes back: wins speed it, and even a defeat stirs more sleepers.
+  waking: {
+    start: 0, step: (v, b) => v + (10 - v) * Math.min(0.9, b.wt * (b.won ? 0.22 : b.draw ? 0.05 : 0.08)),
+    states: [[8.5, 'Eternal'], [6, 'Marching'], [3, 'Rising'], [1, 'Stirring'], [0, 'Dreaming']],
+    line: r => `Victories ${r.won}, setbacks endured ${r.lost + r.drawn}`,
+  },
+  // The Thirst (Drukhari) is the one you want low: only victory feeds it, and an attack feeds it best.
+  thirst: {
+    start: 4, step: (v, b) => (b.won ? v * (1 - Math.min(0.8, b.wt * (b.attack ? 0.4 : 0.2))) : v + (10 - v) * Math.min(0.8, b.wt * (b.draw ? 0.12 : 0.25))),
+    states: [[8.5, 'Withering'], [6, 'Ravenous'], [4.5, 'Hungering'], [2, 'Restless'], [0, 'Sated']],
+    line: r => `Fed ${r.won}, denied ${r.lost + r.drawn}`,
+  },
+  // Dread (Chaos Knights) starts from nothing. An attack won spreads it twice as fast as a stand won, and a defeat
+  // breaks half of it (less in a skirmish, more in an invasion).
+  dread: {
+    start: 0, step: (v, b) => (b.draw ? v : !b.won ? v * 0.5 ** b.wt : v + (10 - v) * Math.min(0.9, b.wt * (b.attack ? 0.36 : 0.18))),
+    states: [[8.5, 'Apocalyptic'], [6, 'Dreaded'], [3, 'Feared'], [1, 'Whispered of'], [0, 'Unproven']],
+    line: r => `Attacks won ${r.attacks}, stands won ${r.won - r.attacks}, defeats ${r.lost}`,
+  },
+};
+// The bar's level and record for this faction. adj: the story adjustment made with the buttons.
+function barOf(kind, my, adj = 0) {
+  const B = BARS[kind], r = { won: 0, lost: 0, drawn: 0, attacks: 0 };
+  let v = B.start;
   if (my) D().battles
     .map((b, i) => ({ b, i }))
     .sort((x, y) => String(x.b.date || '').localeCompare(String(y.b.date || '')) || x.i - y.i)
     .forEach(({ b }) => {
-      if (!b.winner || b.winner === 'draw' || (b.attacker !== my && b.defender !== my)) return;
-      const wt = battleSize(battlePoints(b)).weight;
-      if (b[b.winner] === my) { r.w++; v += wt * (10 - v) / 5; } else { r.l++; v -= wt * v / 5; }
-      v = clamp(v, 0, 10);
+      if (!b.winner || (b.attacker !== my && b.defender !== my)) return;
+      const draw = b.winner === 'draw', won = !draw && b[b.winner] === my, attack = b.attacker === my;
+      r[draw ? 'drawn' : won ? 'won' : 'lost']++;
+      if (won && attack) r.attacks++;
+      v = clamp(B.step(v, { draw, won, attack, wt: battleSize(battlePoints(b)).weight }), 0, 10);
     });
   return { ...r, v: clamp(Math.round((v + adj) * 10) / 10, 0, 10) };
 }
 
-// Faith level → word, highest first.
-const FAITH_STATES = [[8, 'Zealous'], [4.5, 'Steadfast'], [3, 'Wavering'], [1, 'Faltering'], [0, 'Broken']];
-
 // The journal wording and counters for the chosen army.
 export const storyTheme = () => STORY[themeId()] || STORY.original;
 
-// A journal counter's current value: faith starts as no adjustment, the others at their minimum.
-export const counterValue = c => J().counters[c.id] ?? (c.faith ? 0 : c.min);
+// A journal counter's current value: bars start as no adjustment, the others at their minimum.
+export const counterValue = c => J().counters[c.id] ?? (c.bar ? 0 : c.min);
+
+// The army's bar as the journal shows it, story adjustment included. The map effects read it too.
+export function barNow() {
+  const c = storyTheme().counters.find(x => x.bar);
+  return c ? barOf(c.bar, myFaction(), counterValue(c)).v : 0;
+}
 
 // What the journal could pick up from battles your faction fought that it hasn't seen yet.
 export function journalNews() {
@@ -79,12 +112,20 @@ export function journalNews() {
       const c = T.counters.find(x => x.id === A.win.counter), n = A.win.amount(battlePoints(b));
       if (c) actions.push({ label: `+${n} ${c.label}`, run: () => { j.counters[c.id] = Math.min(c.max, (j.counters[c.id] ?? c.min) + n); } });
     }
+    if (!won && b.winner !== 'draw' && A.loss) {
+      const c = T.counters.find(x => x.id === A.loss.counter), n = A.loss.amount(battlePoints(b));
+      const have = c && (j.counters[c.id] ?? c.min), next = c && clamp(have + n, c.min, c.max);
+      if (c && next !== have) actions.push({ label: `${n > 0 ? '+' : '−'}${Math.abs(n)} ${c.label}`, run: () => { j.counters[c.id] = next; } });
+    }
     if (won && pk && A.advance) {
       const w = j.worlds.find(x => x.planet === key), i = w ? A.advance.indexOf(w.state || A.advance[0]) : -1;
       if (i >= 0 && i < A.advance.length - 1) actions.push({ label: `Wake ${pk.p.name}: ${A.advance[i]} to ${A.advance[i + 1]}`, run: () => { w.state = A.advance[i + 1]; } });
     } else if (won && pk) {
       const took = b.change?.to === my, state = took ? A.taken : A.raided;
-      if (state && !tracked.has(key)) actions.push({ label: `Add ${pk.p.name} to ${T.worlds.title} as ${state}`, run: () => j.worlds.push({ planet: key, state, note: b.title || '' }) });
+      const at = j.worlds.find(x => x.planet === key), next = at && A.deepen?.[at.state || T.worlds.states[0]];
+      if (next && next !== at.state) actions.push({ label: `Mark ${pk.p.name} as ${next}`, run: () => { at.state = next; } });
+      else if (next) { /* already as far gone as it gets */ }
+      else if (state && !tracked.has(key)) actions.push({ label: `Add ${pk.p.name} to ${T.worlds.title} as ${state}`, run: () => j.worlds.push({ planet: key, state, note: b.title || '' }) });
       else if (state && tracked.has(key)) actions.push({ label: `Mark ${pk.p.name} as ${state}`, run: () => { const w = j.worlds.find(x => x.planet === key); if (w) w.state = state; } });
     }
     if (!won && b.winner !== 'draw' && b.change?.from === my && pk && tracked.has(key) && A.lost) {
@@ -111,6 +152,8 @@ export function panelStory() {
     h += field('I play', `<select data-jpath="myFaction" title="Your faction: used for your rivalries and to suggest your worlds"><option value="">Choose your faction…</option>${factionOpts(D().factions, my)}</select>`);
   }
 
+  if (T.allegiance) h += field(esc(T.allegiance.label), `<select data-jpath="allegiance" title="${esc(T.allegiance.tip)}">${opt(T.allegiance.options, j.allegiance || T.allegiance.options[0])}</select>`);
+
   // battles your faction fought since you last looked, with one-click journal updates
   const news = journalNews();
   if (news.length) {
@@ -122,12 +165,12 @@ export function panelStory() {
   // counters
   h += '<div class="counters">' + T.counters.map(c => {
     const v = counterValue(c);
-    if (c.faith) {
-      const f = faithOf(my, v), state = FAITH_STATES.find(([n]) => f.v >= n)[1];
-      return `<div class="counter faith" title="${esc(c.tip)}"><span>${esc(c.label)}</span>
+    if (c.bar) {
+      const f = barOf(c.bar, my, v), state = BARS[c.bar].states.find(([n]) => f.v >= n)[1], what = esc(c.label.replace(/^The /, '').toLowerCase());
+      return `<div class="counter faith ${c.bar}" title="${esc(c.tip)}"><span>${esc(c.label)}</span>
         <div class="faith-row"><div class="faith-bar">${Array.from({ length: 10 }, (_, i) => `<i class="${i < Math.round(f.v) ? 'on' : ''}"></i>`).join('')}</div><strong title="${f.v.toFixed(1)} of 10">${state}</strong></div>
-        <p class="muted small">Battles won ${f.w}, lost ${f.l}${v ? `, story adjustment ${v > 0 ? '+' : ''}${v}` : ''}.</p>
-        <div class="row"><button data-jcount="${c.id}" data-delta="-1" title="Lower faith for a story event">−</button><small class="muted">adjust</small><button data-jcount="${c.id}" data-delta="1" title="Raise faith for a story event">+</button></div></div>`;
+        <p class="muted small">${BARS[c.bar].line(f)}${v ? `, story adjustment ${v > 0 ? '+' : ''}${v}` : ''}.</p>
+        <div class="row"><button data-jcount="${c.id}" data-delta="-1" title="Lower ${what} for a story event">−</button><small class="muted">adjust</small><button data-jcount="${c.id}" data-delta="1" title="Raise ${what} for a story event">+</button></div></div>`;
     }
     return `<div class="counter" title="${esc(c.tip)}"><span>${esc(c.label)}</span><div class="row"><button data-jcount="${c.id}" data-delta="-1">−</button><strong>${v}</strong><button data-jcount="${c.id}" data-delta="1">+</button></div></div>`;
   }).join('') + '</div>';
@@ -140,7 +183,8 @@ export function panelStory() {
     return `<div class="jrow"><div class="row"><a href="#" ${pk ? `data-goto="${esc(pk.s.id)}" data-planet="${esc(pk.p.id)}"` : ''}><strong>${esc(pk ? pk.p.name : 'Unknown world')}</strong></a>${pk ? chip(pk.p.controller) : ''}${del(`worlds.${i}`)}</div>
       <div class="grid2"><select data-jpath="worlds.${i}.state">${opt(W.states, w.state || W.states[0])}</select>
       ${W.progress ? `<label class="mini" title="How far the awakening has gone">${w.progress || 0}%<input type="range" min="0" max="100" step="10" data-jpath="worlds.${i}.progress" data-jtype="number" value="${w.progress || 0}"></label>` : ''}
-      ${W.captives ? `<label class="mini" title="Captives taken from this world">Captives <input type="number" min="0" data-jpath="worlds.${i}.captives" data-jtype="number" value="${w.captives || 0}"></label>` : ''}</div>
+      ${W.captives ? `<label class="mini" title="Captives taken from this world">Captives <input type="number" min="0" data-jpath="worlds.${i}.captives" data-jtype="number" value="${w.captives || 0}"></label>` : ''}
+      ${W.pledges ? `<select data-jpath="worlds.${i}.pledge" aria-label="${esc(W.pledgeLabel)}" title="${esc(W.pledgeLabel)}. Shows on your map">${opt(W.pledges, w.pledge || W.pledges[0])}</select>` : ''}</div>
       <input data-jpath="worlds.${i}.note" value="${esc(w.note || '')}" placeholder="Notes"></div>`;
   }).join('');
   const tracked = trackedPlanets();

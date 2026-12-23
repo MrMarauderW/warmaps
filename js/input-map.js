@@ -3,7 +3,7 @@ import { hexAt } from './planetgen.js';
 import { clamp } from './util.js';
 import { addLog, curPlanet, D, fName, planetIn, S, snapshot, sys } from './state.js';
 import { planetMap } from './data.js';
-import { flushView, queueView, svg, toSvg, viewQ } from './view.js';
+import { flushView, holdAnim, queueView, resumeAnim, svg, toSvg, viewQ } from './view.js';
 import { renderMap } from './render-map.js';
 import { renderToolbar, setDirty } from './render-bars.js';
 import { renderPanel } from './render-panel.js';
@@ -46,10 +46,6 @@ function endPointer(e) {
   handleClick(d.target, toSvg(e));
 }
 
-// Hold the map's animations still while it's dragged or zoomed, and while the tab is hidden: smoother pans, less battery.
-const holdAnim = () => svg.pauseAnimations?.();
-
-const resumeAnim = () => { if (!document.hidden) svg.unpauseAnimations?.(); };
 let wheelRest = 0;
 let lastClick = { id: null, time: 0 };
 let lastPlanetClick = { id: null, time: 0 };

@@ -7,7 +7,7 @@ import { esc } from './util.js';
 import { eraKey, formatEra } from './era.js';
 import { battleFlavour, endFlavour, pinFlavour, startFlavour } from './flavour.js';
 import { battlePoints, battleSize } from './rules.js';
-import { D, fColor, fName, isRaider, pinPlace, S, sys } from './state.js';
+import { D, fColor, fName, isRaider, pinPlace, raceOf, S, sys } from './state.js';
 import { pinIcon } from './ui.js';
 
 const BEFORE_ALL = -1e12, UNDATED_PIN = 9e15;
@@ -81,7 +81,7 @@ function battleItem(e, side, now, avoid) {
   const size = battleSize(battlePoints(b)).label;
   const names = { winner: fName(W), loser: fName(L), attacker: fName(b.attacker), defender: fName(b.defender) };
   // The written line; the GM's own text replaces it. Worked out once so neighbours never repeat.
-  const auto = battleFlavour({ ...b, lore: '' }, names, placeOf(b), won && isRaider(W), avoid);
+  const auto = battleFlavour({ ...b, lore: '' }, names, placeOf(b), { raider: won && isRaider(W), winner: raceOf(W), loser: raceOf(L) }, avoid);
   const result = won ? `${fTag(W)} <span class="muted">beat</span> ${fTag(L)}` : b.winner === 'draw' ? `${fTag(b.attacker)} <span class="muted">and</span> ${fTag(b.defender)} <span class="muted">drew</span>` : '<span class="muted">no result yet</span>';
   // The kicker only says what the rest of the card doesn't: an unusual size, or ground that changed hands.
   const kick = [size === 'Skirmish' || size === 'Invasion' ? size : '', b.change ? `${b.change.name} taken` : ''].filter(Boolean).map(esc).join(' · ');

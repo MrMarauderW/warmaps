@@ -9,6 +9,7 @@ import { battlesAt, curPlanet, curSys, D, faction, fColor, fName, pinPlace, plan
 import { holders, isContested, planetMap, stats } from './data.js';
 import { area, chip, factionOptions, factionOpts, field, hazardOptions, inp, logDate, logItems, notes, pinIcon, sel, where } from './ui.js';
 import { panelStory } from './render-story.js';
+import { holdAnim, resumeAnim } from './view.js';
 import { battleShown, panelTimeline } from './render-timeline.js';
 import { startWarp, stopWarp } from './warp.js';
 
@@ -68,7 +69,7 @@ function panelOverview() {
   }
   h += latestCard();
   h += '<h3>Territory</h3><div class="bar">' + rank.map(({ f, s }) => `<span style="flex:${s.systems};background:${esc(f.color)}" title="${esc(f.name)}: ${s.systems}"></span>`).join('')
-    + `<span style="flex:${total - rank.reduce((a, x) => a + x.s.systems, 0)};background:#2a3344"></span></div>`;
+    + `<span style="flex:${total - rank.reduce((a, x) => a + x.s.systems, 0)};background:var(--track)"></span></div>`;
   h += '<table class="score"><thead><tr><th>Faction</th><th title="Systems">Sys</th><th title="Planets">Pla</th><th title="Wins">W</th><th title="Losses">L</th></tr></thead><tbody>'
     + rank.map(({ f, s }) => `<tr><td>${chip(f.id)}</td><td>${s.systems}</td><td>${s.planets}</td><td>${s.wins}</td><td>${s.losses}</td></tr>`).join('')
     + '</tbody></table>';
@@ -194,7 +195,7 @@ function panelPlanetMap(p) {
   const terr = summary(map, effective);
   if (terr.held.length) {
     h += '<h3>Ground held</h3><div class="bar">' + terr.held.map(x => `<span style="flex:${x.count};background:${esc(fColor(x.fid))}" title="${esc(fName(x.fid))}: ${x.pct}%"></span>`).join('')
-      + `<span style="flex:${map.n * map.n - terr.held.reduce((a, x) => a + x.count, 0)};background:#2a3344"></span></div>`
+      + `<span style="flex:${map.n * map.n - terr.held.reduce((a, x) => a + x.count, 0)};background:var(--track)"></span></div>`
       + '<ul class="legend">' + terr.held.map(x => `<li>${chip(x.fid)}<span class="muted">${x.pct}%</span></li>`).join('') + '</ul>';
   }
   if (!S.edit) h += notes(p.notes);
@@ -356,6 +357,7 @@ export function toggleTimeline(open = !S.timelineOpen, focus = '') {
   $('#btn-timeline').classList.toggle('on', open);
   $('#btn-timeline').setAttribute('aria-expanded', String(open));
   if (open) {
+    holdAnim();
     startWarp($('#warp'));
     renderPanel();
     const sc = $('#timeline-panel .tlv-scroll');
@@ -363,5 +365,5 @@ export function toggleTimeline(open = !S.timelineOpen, focus = '') {
     if (at) { at.scrollIntoView({ inline: 'center', block: 'nearest' }); at.classList.add('tlv-focus'); }
     else if (sc) sc.scrollLeft = sc.scrollWidth;
     $('#timeline-close')?.focus();
-  } else { stopWarp(); $('#timeline-panel').innerHTML = ''; renderPanel(); } // the side panel picks up what was changed on the timeline
+  } else { resumeAnim(); stopWarp(); $('#timeline-panel').innerHTML = ''; renderPanel(); } // the side panel picks up what was changed on the timeline
 }

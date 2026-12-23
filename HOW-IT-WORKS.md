@@ -46,6 +46,8 @@ Campaigns are JSON files on a separate branch called `data`. Viewers read them s
 | `js/hazards.js` | Warp storms, ion storms, asteroid fields and gravity rifts |
 | `js/themes.js` | The army profiles: colours, frames, backdrops, icon swaps |
 | `js/flair.js` | Each army's ambient animations (glyphs, wisps, ships, target locks) |
+| `js/omens.js` | What the Story journal and lost battles add to each army's map, and troops on the ground |
+| `js/knights.js` | The Chaos Knights' map effects |
 | `js/story.js` | The journal layout for each army |
 | `js/races.js` | The list of races offered when adding a faction, with their emblems |
 | `js/icons.js` | Pin and toolbar icons |
@@ -76,17 +78,17 @@ While editing, changes stay in the browser. Undo, redo and Cancel changes all wo
 - A system belongs to a faction only when that faction holds every claimable planet in it. The app recalculates this after every change.
 - Gas giants and ocean worlds can't be claimed.
 - Battles can hand a planet or system to the winner. The change log records who changed what.
-- Faith in the Emperor starts at 5, rises with wins and falls with losses. Each result moves it by a share of the room left, weighted by points played (1000 points counts once).
+- Each army's journal has one battle-driven bar from 0 to 10, set in `BARS` in `js/render-story.js` and weighted by points (1000 counts once). Faith (Imperium) starts at 5 and follows wins and losses. The Great Awakening (Necrons) starts at 0 and never falls. The Thirst (Drukhari) starts at 4, rises with every battle not won, and is best kept low. Dread (Chaos Knights) starts at 0, rises fastest from attacks won, and halves on a defeat. `armyStory` in `js/render-flair.js` passes the bar, the household and each world's entry to the map effects.
 
 ## Planet maps
 
 Planet maps are never saved. Each one is generated from the planet's id, type and orbit, so the same planet always produces the same map on every computer. Only the painted territory is stored, as a list of hex coordinates and the faction holding each.
 
-A planet with a `seat` (`imperium`, `necrons` or `drukhari`) is a capital. `applySeat` in `js/planetgen.js` replaces its normal layout with rings around the seat of power and places 2 to 4 secondary objectives drawn from `OBJECTIVES`. The seat is saved; the layout and objectives are regenerated from the planet's id like any other map, so changing the seat or the map size rerolls them.
+A planet with a `seat` (`imperium`, `necrons`, `drukhari` or `chaosknights`) is a capital. `applySeat` in `js/planetgen.js` replaces its normal layout with rings around the seat of power and places 2 to 4 secondary objectives drawn from `OBJECTIVES`. The seat is saved; the layout and objectives are regenerated from the planet's id like any other map, so changing the seat or the map size rerolls them.
 
 ## The timeline
 
-The Timeline button opens a full view over the map: one line, left to right, with an animated warp behind it, different for each army profile (Imperium: the Astronomican's golden beacon; Necron: a green dimensional corridor; Drukhari: the Webway) (`js/warp.js`, a canvas that runs only while the view is open, and draws a still frame for reduced motion). It is campaign data, saved to GitHub, and the same for everyone.
+The Timeline button opens a full view over the map: one line, left to right, with an animated warp behind it, different for each army profile (Imperium: the Astronomican's golden beacon; Necron: a green dimensional corridor; Drukhari: the Webway; Chaos Knights: a furnace strung with chains) (`js/warp.js`, a canvas that runs only while the view is open, and draws a still frame for reduced motion). It is campaign data, saved to GitHub, and the same for everyone.
 
 - What shows: the start flag, battles that were won (a battle's `timeline` can be `show` or `hide` to override), pins with `timeline: true`, and the ending `meta.ended` if set.
 - Dates are Imperial, stored as text like `523.021.M42` in `era`. Entries sort by date; an undated battle sits right after the battle played before it in real life. The start's date is `meta.start.era`, or a little before the first dated entry.
@@ -112,4 +114,5 @@ If you change hosts (for example a login helper on your own domain instead of `w
 
 - **Add a race:** copy a line in `js/races.js`, give it a new id, name, colour and emblem.
 - **Change an army's colours:** edit its block in `js/themes.js` and its `body[data-theme=...]` block in `css/style.css`.
+- **Add an army profile:** give it a block in `js/themes.js` and `css/style.css`, a journal in `js/story.js`, animations in `js/flair.js` (and its `PROFILE_RACE` line) and `js/omens.js`, timeline lines in `js/flavour.js`, a frame and backdrop in `js/render-map.js`, a warp style in `js/warp.js`, and a capital with objectives in `js/planetgen.js`. The race needs an entry in `js/races.js`.
 - **Point the site at a different repository:** edit `owner` and `repo` in `js/config.js`. On `*.github.io` they're detected from the address anyway.

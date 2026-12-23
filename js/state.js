@@ -126,6 +126,7 @@ export const otherFaction = id => D().factions.find(f => f.id !== id)?.id || '';
 
 // Raiders strike and vanish: their battles default to leaving the map as it was.
 export const isRaider = fid => RAIDERS.has(faction(fid)?.race);
+export const raceOf = fid => faction(fid)?.race || '';
 export const entry = () => S.index.find(c => c.slug === S.slug);
 export const archived = () => entry()?.status === 'archived';
 
