@@ -43,14 +43,41 @@
           "controller": "",
           "notes": "The Crownworld of the Nefresh Dynasty, overtaken by nature after millenia of hybernation. The dynasty stirs awake beneath it's crust.",
           "seat": "necrons",
-          "capital": true
+          "capital": true,
+          "territory": {
+            "11,26": "drukhari",
+            "12,26": "drukhari",
+            "10,26": "drukhari",
+            "10,25": "drukhari",
+            "11,25": "drukhari",
+            "10,27": "drukhari",
+            "11,27": "drukhari"
+          }
         }
       ]
     }
   ],
   "lanes": [],
   "pins": [],
-  "battles": [],
+  "battles": [
+    {
+      "id": "bt-5lym88",
+      "title": "Awakening",
+      "date": "2026-12-23",
+      "system": "sys-hpi4m5",
+      "planet": "pl-y3k94y",
+      "attacker": "drukhari",
+      "defender": "necrons",
+      "winner": "defender",
+      "players": "",
+      "notes": "",
+      "recordedBy": "MrMarauderW",
+      "points": 500,
+      "era": "719.103.M42",
+      "lore": "Drukari raids trigger the Tomb Worlds Rights of Awakening, stirring the Dynasty awake from their millenia of sleep.",
+      "noChange": true
+    }
+  ],
   "log": [
     {
       "at": "2026-12-23T09:48:40.530Z",
@@ -61,6 +88,11 @@
       "at": "2026-12-23T10:25:48.757Z",
       "by": "MrMarauderW",
       "text": "System Nefresh System deleted"
+    },
+    {
+      "at": "2026-12-23T11:09:42.989Z",
+      "by": "MrMarauderW",
+      "text": "Ground on Nefresh I painted for Drukhari"
     }
   ],
   "gone": {},
