@@ -72,7 +72,8 @@
       "notes": "This is their main raiding compound.",
       "label": "Drukari Landfall Raid Encampment",
       "timeline": true,
-      "era": "718.103.M42"
+      "era": "718.103.M42",
+      "lore": "The original Drukari landfall, now a well defended raiding compound from which they scour the planet for resources."
     }
   ],
   "battles": [
@@ -91,7 +92,8 @@
       "points": 500,
       "era": "719.103.M42",
       "lore": "Drukari raids trigger the Tomb Worlds Rights of Awakening, stirring the Dynasty awake from their millenia of sleep.",
-      "noChange": true
+      "noChange": true,
+      "editedBy": ""
     },
     {
       "id": "bt-t4kuwt",
@@ -108,7 +110,8 @@
       "points": 1000,
       "era": "721.103.M42",
       "lore": "Drukari raiders succeed in capturing and scrapping a Necron energy pylon for their own esoteric needs.",
-      "noChange": true
+      "noChange": true,
+      "editedBy": ""
     },
     {
       "id": "bt-tagy2i",
@@ -125,7 +128,8 @@
       "points": 500,
       "era": "723.103.M42",
       "lore": "Drukari raiders deployed a bomber to secure more ground for future raids. They failed, and one of their leaders was captured.",
-      "noChange": true
+      "noChange": true,
+      "editedBy": ""
     }
   ],
   "log": [
