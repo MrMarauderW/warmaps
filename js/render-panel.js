@@ -45,13 +45,24 @@ function latestCard() {
   return `<section class="card summary"><h3>Latest battles</h3><ul>${lines}</ul></section>`;
 }
 
+// A timeline entry's story text. Empty shows the line the site writes.
+const timelineText = (t, key, val, what) => field('Timeline text <span class="muted">(shown on the timeline)</span>', `<textarea data-target="${t}" data-bind="${key}" rows="3" placeholder="Leave empty and a line is written for you" title="A line or two of story for ${what} on the timeline">${esc(val || '')}</textarea>`);
+const eraField = (t, val) => field('Imperial date', inp(t, 'era', val || '', 'placeholder="e.g. 523.021.M42" title="Year fraction, year, millennium"'));
+
+// The campaign's own two timeline entries: its start and, once the GM has ended it, its ending.
+function timelineEnds(m) {
+  const st = m.start || {}, end = m.ended;
+  return `<h3>Timeline: start</h3>${field('Title', inp('start', 'title', st.title || '', 'placeholder="The campaign begins"'))}${eraField('start', st.era)}${timelineText('start', 'lore', st.lore, "the campaign's start")}`
+    + (end ? `<h3>Timeline: ending</h3>${field('Title', inp('ended', 'title', end.title || '', 'placeholder="The campaign ends"'))}${eraField('ended', end.era)}${timelineText('ended', 'notes', end.notes, "the campaign's ending")}` : '');
+}
+
 // Info tab with nothing selected: campaign name, latest battles, territory, scores and recent changes.
 function panelOverview() {
   const m = D().meta, st = stats(), rank = D().factions.map(f => ({ f, s: st[f.id] }));
   const total = Math.max(1, D().systems.length);
   let h = '';
   if (S.edit) {
-    h += `<h2>Campaign</h2>${field('Name', inp('meta', 'name', m.name))}${field('Subtitle', inp('meta', 'subtitle', m.subtitle))}`;
+    h += `<h2>Campaign</h2>${field('Name', inp('meta', 'name', m.name))}${field('Subtitle', inp('meta', 'subtitle', m.subtitle))}${timelineEnds(m)}`;
   } else {
     h += `<h2>${esc(m.name)}</h2>${m.subtitle ? `<p class="muted">${esc(m.subtitle)}</p>` : ''}`;
   }
@@ -155,7 +166,7 @@ function panelPin(p) {
       + field('Area size', inp(t, 'radius', p.radius || (p.scope === 'sector' ? DEFAULT_RADIUS.sector : DEFAULT_RADIUS.system), 'type="range" min="40" max="420" data-type="number" title="How much of the map the hazard covers"')) : '')
     + field('Notes', area(t, 'notes', p.notes))
     + `<label class="check" title="List this pin in the campaign timeline, between the battles, at its Imperial date"><input type="checkbox" data-target="${t}" data-bind="timeline" data-type="bool" ${p.timeline ? 'checked' : ''}> Show on the timeline</label>`
-    + (p.timeline ? field('Imperial date', inp(t, 'era', p.era || '', 'placeholder="e.g. 523.021.M42" title="Year fraction, year, millennium"')) : '')
+    + (p.timeline ? eraField(t, p.era) + timelineText(t, 'lore', p.lore, "this pin's card") : '')
     + `<button class="danger block" data-del="pin" data-id="${esc(p.id)}" title="Remove this pin from the map">Delete pin</button>`;
 }
 
@@ -352,5 +363,5 @@ export function toggleTimeline(open = !S.timelineOpen, focus = '') {
     if (at) { at.scrollIntoView({ inline: 'center', block: 'nearest' }); at.classList.add('tlv-focus'); }
     else if (sc) sc.scrollLeft = sc.scrollWidth;
     $('#timeline-close')?.focus();
-  } else { stopWarp(); $('#timeline-panel').innerHTML = ''; }
+  } else { stopWarp(); $('#timeline-panel').innerHTML = ''; renderPanel(); } // the side panel picks up what was changed on the timeline
 }

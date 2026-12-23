@@ -61,7 +61,7 @@ Editing is for the GM.
 
 - Battles that were won show on the timeline by themselves. Draws and unfinished battles don't. In edit mode the timeline shows every battle; hidden ones are dimmed. Set each to **Show if won**, **Always show** or **Hide**.
 - To put an event on the timeline, select its pin and tick **Show on the timeline**, or use **+ Add a pin to the timeline**.
-- Every entry gets a line of flavour text, written for you from what happened. Write your own in the battle form's **Timeline text**, or in the entry's box on the timeline; clear it to get the written one back.
+- Every entry gets a line of flavour text, written for you from what happened. Write your own in **Timeline text** (in the battle form, in the pin's panel once it is on the timeline, or in the Campaign panel for the start and the ending), or in the entry's box on the timeline; clear it to get the written one back.
 - Each battle on the timeline has an **On the timeline** link in the Battles tab that opens the timeline at that battle.
 - Each new battle gets an **Imperial date** a little after the latest one. Change it on the timeline or in the battle form (**Roll** picks another). **Date the undated battles** fills in older ones.
 - The flag at the start takes a date, a title and flavour text too. **End the campaign here** adds an ending at the end of the line; **Reopen the campaign** removes it.
