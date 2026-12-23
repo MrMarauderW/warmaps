@@ -23,7 +23,31 @@
       "race": "drukhari"
     }
   ],
-  "systems": [],
+  "systems": [
+    {
+      "id": "sys-hpi4m5",
+      "name": "Nefresh",
+      "x": 239,
+      "y": 238,
+      "star": "#0d7000",
+      "controller": "",
+      "notes": "The original system of the Nefresh Dynasty, containing the Crownworlds.",
+      "planets": [
+        {
+          "id": "pl-y3k94y",
+          "name": "Nefresh I",
+          "type": "temperate",
+          "orbit": 2,
+          "angle": -131,
+          "size": 15,
+          "controller": "",
+          "notes": "The Crownworld of the Nefresh Dynasty, overtaken by nature after millenia of hybernation. The dynasty stirs awake beneath it's crust.",
+          "seat": "necrons",
+          "capital": true
+        }
+      ]
+    }
+  ],
   "lanes": [],
   "pins": [],
   "battles": [],
