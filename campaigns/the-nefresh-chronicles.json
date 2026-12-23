@@ -51,14 +51,30 @@
             "10,25": "drukhari",
             "11,25": "drukhari",
             "10,27": "drukhari",
-            "11,27": "drukhari"
+            "11,27": "drukhari",
+            "13,23": "drukhari",
+            "13,24": "drukhari",
+            "12,25": "drukhari"
           }
         }
       ]
     }
   ],
   "lanes": [],
-  "pins": [],
+  "pins": [
+    {
+      "id": "pin-zdzbcf",
+      "scope": "planet:pl-y3k94y",
+      "x": 198,
+      "y": 401,
+      "icon": "outpost",
+      "faction": "drukhari",
+      "notes": "This is their main raiding compound.",
+      "label": "Drukari Landfall Raid Encampment",
+      "timeline": true,
+      "era": "718.103.M42"
+    }
+  ],
   "battles": [
     {
       "id": "bt-5lym88",
@@ -76,6 +92,40 @@
       "era": "719.103.M42",
       "lore": "Drukari raids trigger the Tomb Worlds Rights of Awakening, stirring the Dynasty awake from their millenia of sleep.",
       "noChange": true
+    },
+    {
+      "id": "bt-t4kuwt",
+      "title": "Hampered Restoration",
+      "date": "2026-12-23",
+      "system": "sys-hpi4m5",
+      "planet": "pl-y3k94y",
+      "attacker": "drukhari",
+      "defender": "necrons",
+      "winner": "attacker",
+      "players": "",
+      "notes": "",
+      "recordedBy": "MrMarauderW",
+      "points": 1000,
+      "era": "721.103.M42",
+      "lore": "Drukari raiders succeed in capturing and scrapping a Necron energy pylon for their own esoteric needs.",
+      "noChange": true
+    },
+    {
+      "id": "bt-tagy2i",
+      "title": "Salvation",
+      "date": "2026-12-23",
+      "system": "sys-hpi4m5",
+      "planet": "pl-y3k94y",
+      "attacker": "necrons",
+      "defender": "drukhari",
+      "winner": "attacker",
+      "players": "",
+      "notes": "",
+      "recordedBy": "MrMarauderW",
+      "points": 500,
+      "era": "723.103.M42",
+      "lore": "Drukari raiders deployed a bomber to secure more ground for future raids. They failed, and one of their leaders was captured.",
+      "noChange": true
     }
   ],
   "log": [
@@ -91,6 +141,31 @@
     },
     {
       "at": "2026-12-23T11:09:42.989Z",
+      "by": "MrMarauderW",
+      "text": "Ground on Nefresh I painted for Drukhari"
+    },
+    {
+      "at": "2026-12-23T11:12:45.459Z",
+      "by": "MrMarauderW",
+      "text": "Ground on Nefresh I painted for Drukhari"
+    },
+    {
+      "at": "2026-12-23T11:12:49.948Z",
+      "by": "MrMarauderW",
+      "text": "Ground on Nefresh I cleared"
+    },
+    {
+      "at": "2026-12-23T11:12:54.796Z",
+      "by": "MrMarauderW",
+      "text": "Ground on Nefresh I painted for Drukhari"
+    },
+    {
+      "at": "2026-12-23T11:12:55.712Z",
+      "by": "MrMarauderW",
+      "text": "Ground on Nefresh I painted for Drukhari"
+    },
+    {
+      "at": "2026-12-23T11:12:56.836Z",
       "by": "MrMarauderW",
       "text": "Ground on Nefresh I painted for Drukhari"
     }
