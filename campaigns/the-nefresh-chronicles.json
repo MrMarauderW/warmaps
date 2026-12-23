@@ -1,7 +1,12 @@
 {
   "meta": {
     "name": "THE NEFRESH CHRONICLES",
-    "subtitle": ""
+    "subtitle": "",
+    "start": {
+      "era": "256.103.M42",
+      "title": "Navigational charts reveal a new sector",
+      "lore": "Warp storms part and the sector is open to invaders."
+    }
   },
   "factions": [
     {
