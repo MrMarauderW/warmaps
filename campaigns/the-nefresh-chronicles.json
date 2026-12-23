@@ -59,7 +59,13 @@
             "11,27": "drukhari",
             "13,23": "drukhari",
             "13,24": "drukhari",
-            "12,25": "drukhari"
+            "12,25": "drukhari",
+            "12,22": "necrons",
+            "13,22": "necrons",
+            "14,22": "necrons",
+            "15,22": "necrons",
+            "16,22": "necrons",
+            "17,22": "necrons"
           }
         }
       ]
@@ -177,6 +183,16 @@
       "at": "2026-12-23T11:12:56.836Z",
       "by": "MrMarauderW",
       "text": "Ground on Nefresh I painted for Drukhari"
+    },
+    {
+      "at": "2026-12-23T18:32:33.845Z",
+      "by": "MrMarauderW",
+      "text": "Ground on Nefresh I painted for Necrons"
+    },
+    {
+      "at": "2026-12-23T18:32:43.284Z",
+      "by": "MrMarauderW",
+      "text": "Ground on Nefresh I painted for Necrons"
     }
   ],
   "gone": {},
