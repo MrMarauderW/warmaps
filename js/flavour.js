@@ -2,7 +2,7 @@
 // Picked from the entry's id, so the same battle always gets the same line. The GM can type their own instead.
 // Lines name armies only in forms that read right for any army name, singular or plural:
 // "the forces of {W}", "in the hands of {W}", never "{W} claim" or "{W} banners".
-import { battlePoints, battleSize } from './rules.js';
+import { battlePoints, battleSize, threeWay } from './rules.js';
 
 function hash(seed) {
   let h = 2166136261;
@@ -62,6 +62,18 @@ const LINES = {
     'When the guns fall silent on {P}, no banner flies over the field.',
     'At {P} the fighting simply stops. No one can say who won.',
   ],
+  // Three armies on one field: won by one of them, or by nobody.
+  threeway: [
+    'Three armies meet at {P}. Only the forces of {W} leave in good order.',
+    'At {P} every gun has two enemies. The field belongs to {W}.',
+    'The forces of {L} bleed each other at {P}, and the day goes to {W}.',
+    'Three banners fly over {P} at dawn. By dusk there is one.',
+  ],
+  standoff: [
+    'Three armies fight over {P}, and none of them can hold it.',
+    'At {P} the three-sided slaughter burns itself out. No one can say who won.',
+    'Every army at {P} finds two enemies and no victory.',
+  ],
   skirmish: ['A skirmish, barely noted in the records. Some wars turn on less.'],
   invasion: ['The vox-net screams for days. This was no battle; it was an invasion.'],
   start: [
@@ -87,7 +99,7 @@ const LINES = {
 };
 
 // Each army with a profile has its own voice: lines for ground it takes, ground it holds and fights it wins,
-// and lines for the times it loses without giving ground.
+// lines for beating two armies at once, and lines for the times it loses without giving ground.
 const ARMY_LINES = {
   imperium: {
     conquest: [
@@ -108,6 +120,11 @@ const ARMY_LINES = {
       'The forces of {W} advance at {P} with a hymn, and the hymn is the last thing the enemy hears.',
       'The victory at {P} is entered in the rolls. The cost is entered beside it.',
       'At {P} the forces of {L} are weighed, found wanting, and burned.',
+    ],
+    threeway: [
+      'Two enemies come to {P}. The Emperor provides ammunition for both.',
+      'The priests at {P} declare two crusades before breakfast. Both are concluded by nightfall.',
+      'The enemies at {P} find each other first. The guns of {W} find what is left.',
     ],
     lost: [
       'Candles are lit for {P}. There are not enough candles.',
@@ -136,6 +153,11 @@ const ARMY_LINES = {
       'Scarabs clean the field at {P}. In an hour it is as if no battle was fought.',
       'The lords of {W} consider {P} a minor correction.',
     ],
+    threeway: [
+      'Two armies contest {P}. The tombs make no distinction between them.',
+      'The forces of {L} fight each other at {P}. The legions wait, and then they walk.',
+      'Two sets of intruders are counted at {P}. The remainder is zero.',
+    ],
     lost: [
       'The fallen at {P} flicker and are gone. Somewhere deep below, they open their eyes.',
       'The legions fade from {P} without a sound. They have time.',
@@ -162,6 +184,11 @@ const ARMY_LINES = {
       'It is over at {P} before the alarms finish sounding.',
       'The forces of {W} call {P} a pleasant evening.',
       'Those who fell at {P} were the lucky ones. The rest were taken.',
+    ],
+    threeway: [
+      'Two enemies at {P} means twice the captives. The cells are already full.',
+      'While the forces of {L} tear at each other over {P}, the knives come in from the side.',
+      'The survivors of {P} blame each other. In the dark city, it is the best joke of the season.',
     ],
     lost: [
       'The raiders are gone from {P}, and somewhere in the dark city a debt changes hands.',
@@ -190,6 +217,11 @@ const ARMY_LINES = {
       'New trophies swing from the chains after {P}.',
       'At {P} the fallen nobles of {W} keep one oath at last: no survivors.',
     ],
+    threeway: [
+      'Two armies stand at {P}. The war engines of {W} walk over both.',
+      'The forces of {L} meet between the feet of giants at {P}. No one looks up in time.',
+      'Trophies are taken from two armies at {P}, and hung on the same chain.',
+    ],
     lost: [
       'A war engine falls at {P}, and the ground shakes one last time.',
       'The giants burn at {P}. The forces of {W} cheer, then listen: something in the wreck is still whispering.',
@@ -202,18 +234,20 @@ const ARMY_LINES = {
 const voiceOf = race => ARMY_LINES[race === 'marines' ? 'imperium' : race];
 
 // The flavour line for a battle. names: { winner, loser, attacker, defender }, place: where it was.
-// raider: raiders won it. winner, loser: the two armies' races, for the lines in their own voice.
+// raider: raiders won it. winner, losers: the armies' races, for the lines in their own voice.
 // avoid: a Set shared by the cards on one timeline, so neighbours don't get the same line.
-export function battleFlavour(b, names, place, { raider = false, winner = '', loser = '' } = {}, avoid) {
+export function battleFlavour(b, names, place, { raider = false, winner = '', losers = [] } = {}, avoid) {
   if (b.lore) return b.lore;
   const v = { W: names.winner, L: names.loser, A: names.attacker, D: names.defender, P: place || 'the front' };
   const size = battleSize(battlePoints(b)).label;
   let key = 'draw';
   if (b.winner && b.winner !== 'draw') key = b.change ? 'conquest' : raider ? 'raid' : b.winner === 'defender' ? 'held' : 'victory';
-  // One card in three is told by the loser, if no ground changed hands. Raids mix the raid lines with the raiders' own.
+  // A three-way battle has its own lines, unless ground was taken: then that is the story.
+  if (threeWay(b) && key !== 'conquest') key = key === 'draw' ? 'standoff' : 'threeway';
+  // One card in three is told by a loser, if no ground changed hands. Raids mix the raid lines with the raiders' own.
   let list = LINES[key];
-  if (key !== 'draw') {
-    const own = voiceOf(winner)?.[key === 'raid' ? 'victory' : key], theirs = key !== 'conquest' && voiceOf(loser)?.lost;
+  if (key !== 'draw' && key !== 'standoff') {
+    const own = voiceOf(winner)?.[key === 'raid' ? 'victory' : key], theirs = key !== 'conquest' && voiceOf(losers[hash(b.id + 'l') % losers.length])?.lost;
     if (theirs && (!own || hash(b.id + 'v') % 3 === 0)) list = theirs;
     else if (own) list = key === 'raid' ? [...LINES.raid, ...own] : own;
   }

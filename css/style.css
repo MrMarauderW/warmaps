@@ -554,6 +554,7 @@ main { position: relative; }
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; overflow: hidden; overflow-wrap: anywhere; }
 .tlv-meta { font-size: 12px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
 .tlv-meta > span:first-child { white-space: nowrap; }
+.tlv-meta > .tlv-three:first-child { white-space: normal; }
 .tlv-hidetag { background: #fff2; color: #fff; padding: 0 5px; border-radius: 3px; }
 .tlv-meta a { color: #fff; }
 .tlv-card input, .tlv-card textarea, .tlv-card select { width: 100%; margin: 3px 0; font-size: 12px; }

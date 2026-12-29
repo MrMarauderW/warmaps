@@ -3,7 +3,7 @@ import { theme, themeId } from './themes.js';
 import { flairSVG, PROFILE_RACE } from './flair.js';
 import { hexAt, hexCenter, neighbours } from './planetgen.js';
 import { clamp, hexKey, MOTION } from './util.js';
-import { planetXY } from './rules.js';
+import { fighters, planetXY, wasWon, winnerOf } from './rules.js';
 import { D, faction, S, sys } from './state.js';
 import { J, trackedPlanets } from './journal.js';
 import { barNow, myFaction, storyTheme } from './render-story.js';
@@ -28,7 +28,7 @@ function armyStory() {
   return { extra: { house, bar: barNow() }, told, my: myFaction() };
 }
 // Battles our army lost, newest first: each leaves its mark where it was fought.
-const felled = my => D().battles.filter(b => my && b.winner && b.winner !== 'draw' && b[b.winner] !== my && (b.attacker === my || b.defender === my)).reverse();
+const felled = my => D().battles.filter(b => my && wasWon(b) && winnerOf(b) !== my && fighters(b).includes(my)).reverse();
 // A system shows the planet whose story has gone furthest: the latest state on the army's list, then the first one with a choice.
 function leadOf(list) {
   const order = storyTheme().worlds.states, rank = x => order.indexOf(x.state) + (x.pledge ? 0.5 : 0);

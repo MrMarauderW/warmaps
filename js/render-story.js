@@ -4,7 +4,7 @@ import { THEMES, themeId } from './themes.js';
 import { PROFILE_RACE } from './flair.js';
 import { STORY } from './story.js';
 import { clamp, esc } from './util.js';
-import { battlePoints, battleSize } from './rules.js';
+import { battlePoints, battleSize, fighters, winnerOf } from './rules.js';
 import { allPlanets, D, faction, fName, planetByKey } from './state.js';
 import { chip, factionOpts, field, where } from './ui.js';
 import { J, journal, saveJournal, trackedPlanets } from './journal.js';
@@ -30,11 +30,11 @@ export function myFaction() {
 function headToHead(me_, them) {
   const r = { w: 0, l: 0, d: 0 };
   D().battles.forEach(b => {
-    const pair = [b.attacker, b.defender];
-    if (!pair.includes(me_) || !pair.includes(them) || !b.winner) return;
+    const all = fighters(b);
+    if (!all.includes(me_) || !all.includes(them) || !b.winner) return;
     if (b.winner === 'draw') r.d++;
-    else if (b[b.winner] === me_) r.w++;
-    else r.l++;
+    else if (winnerOf(b) === me_) r.w++;
+    else if (winnerOf(b) === them) r.l++; // both lost to a third army: neither beat the other
   });
   return r;
 }
@@ -78,8 +78,8 @@ function barOf(kind, my, adj = 0) {
     .map((b, i) => ({ b, i }))
     .sort((x, y) => String(x.b.date || '').localeCompare(String(y.b.date || '')) || x.i - y.i)
     .forEach(({ b }) => {
-      if (!b.winner || (b.attacker !== my && b.defender !== my)) return;
-      const draw = b.winner === 'draw', won = !draw && b[b.winner] === my, attack = b.attacker === my;
+      if (!b.winner || !fighters(b).includes(my)) return;
+      const draw = b.winner === 'draw', won = winnerOf(b) === my, attack = b.defender !== my; // a third army came to take ground too
       r[draw ? 'drawn' : won ? 'won' : 'lost']++;
       if (won && attack) r.attacks++;
       v = clamp(B.step(v, { draw, won, attack, wt: battleSize(battlePoints(b)).weight }), 0, 10);
@@ -105,7 +105,7 @@ export function journalNews() {
   if (!my || !A) return [];
   if (!Array.isArray(j.seen)) { j.seen = D().battles.map(b => b.id); saveJournal(); return []; }
   const tracked = trackedPlanets(), seen = new Set(j.seen);
-  return D().battles.filter(b => !seen.has(b.id) && b.winner && (b.attacker === my || b.defender === my)).map(b => {
+  return D().battles.filter(b => !seen.has(b.id) && b.winner && fighters(b).includes(my)).map(b => {
     const won = b.winner !== 'draw' && b[b.winner] === my, actions = [];
     const key = b.planet ? `${b.system}/${b.planet}` : '', pk = key && planetByKey(key);
     if (won && A.win) {

@@ -4,7 +4,7 @@ import { hexAt, brushHexes, neighbours } from './planetgen.js';
 import { HAZARDS, DEFAULT_RADIUS } from './hazards.js';
 import { $, clamp, today, uid } from './util.js';
 import { cleanEra, nextEra } from './era.js';
-import { battlePoints, claimable, laneId, planetScope, ROMAN, STAR_COLORS } from './rules.js';
+import { battlePoints, claimable, fighters, laneId, planetScope, ROMAN, STAR_COLORS, winnerOf } from './rules.js';
 import { addLog, curPlanet, curSys, D, faction, fName, isDirtyNow, isRaider, me, otherFaction, planetEntry, planetIn, S, settleView, snapshot, sys, touchData } from './state.js';
 import { planetMap, syncOwnership } from './data.js';
 import { toast } from './ui.js';
@@ -224,7 +224,7 @@ export function readBattleForm(form) {
   Object.assign(S.battleDraft, {
     title: f.get('title') || '', date: f.get('date') || '',
     system: f.get('system') || '', planet: f.get('planet') || '',
-    attacker: f.get('attacker') || '', defender: f.get('defender') || '', winner: f.get('winner') || '',
+    attacker: f.get('attacker') || '', defender: f.get('defender') || '', third: f.get('third') || '', winner: f.get('winner') || '',
     points: clamp(Number(f.get('points')) || 1000, 100, 5000), era: String(f.get('era') || '').trim(), transfer: f.get('ground') !== 'keep', paintAfter: f.get('paintAfter') === 'on', players: f.get('players') || '', notes: f.get('notes') || '', lore: String(f.get('lore') || '').trim(),
   });
 }
@@ -234,22 +234,25 @@ export function saveBattle(form) {
   readBattleForm(form);
   const b = S.battleDraft;
   if (!b.title.trim()) { toast('Give the battle a title.'); return; }
+  if (b.winner === 'third' && !b.third) b.winner = '';
   if (!b.winner) { toast('Choose the result first.'); return; }
   if (b.attacker === b.defender) { toast('Attacker and defender must be different factions.'); return; }
+  if (b.third && (b.third === b.attacker || b.third === b.defender)) { toast('The third army must be a different faction from the attacker and defender.'); return; }
   if (b.era && !cleanEra(b.era)) { toast('The Imperial date should look like 523.021.M42 (year fraction, year, millennium), or leave it empty.'); return; }
   // A removed faction may stay on a battle it already fought, but can't be picked for anything new.
   const old = b._new ? null : D().battles.find(x => x.id === b.id);
-  const allowed = f => faction(f) || (old && (old.attacker === f || old.defender === f));
-  if (!allowed(b.attacker) || !allowed(b.defender)) { toast('One of these factions was removed. Pick factions that are still in the campaign.'); return; }
+  const allowed = f => faction(f) || (old && f && fighters(old).includes(f));
+  if (!fighters(b).every(allowed)) { toast('One of these factions was removed. Pick factions that are still in the campaign.'); return; }
   const rec = {
     id: b.id || uid('bt'), title: b.title.trim(), date: b.date,
     system: b.system, planet: b.planet, attacker: b.attacker, defender: b.defender, winner: b.winner,
     players: b.players.trim(), notes: b.notes, recordedBy: b.recordedBy || me?.login || '',
   };
+  if (b.third) rec.third = b.third;
   rec.points = battlePoints(b);
   if (cleanEra(b.era)) rec.era = cleanEra(b.era);
   // Keep the original "what changed hands" only if the result and place are unchanged.
-  if (old?.change && old.winner === rec.winner && old.system === rec.system && old.planet === rec.planet && old[old.winner] === rec[rec.winner]) rec.change = old.change;
+  if (old?.change && rec.winner !== 'draw' && old.system === rec.system && old.planet === rec.planet && winnerOf(old) === winnerOf(rec)) rec.change = old.change;
   if (old?.date && !rec.date) rec.date = old.date;
   // Whether the battle shows on the timeline is set on the timeline, not in this form: keep it.
   if (old?.timeline) rec.timeline = old.timeline;
@@ -311,7 +314,7 @@ export function newBattle(sysId = '', planetId = '') {
 export function addFaction(raceId) {
   const palette = ['#3ee88b', '#e8b84a', '#d9503e', '#5aa0ff', '#b26bff', '#ff7ac6', '#40d4d4'];
   const race = raceById(raceId);
-  const used = id => faction(id) || D().gone?.[id] || D().battles.some(b => b.attacker === id || b.defender === id);
+  const used = id => faction(id) || D().gone?.[id] || D().battles.some(b => fighters(b).includes(id));
   let id = race && !used(race.id) ? race.id : '';
   for (let n = 2; race && !id; n++) if (!used(`${race.id}-${n}`)) id = `${race.id}-${n}`;
   id ||= uid('fac');

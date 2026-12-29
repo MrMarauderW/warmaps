@@ -211,7 +211,7 @@ function describeConflict(c, roots, rootName = 'campaign') {
     if (found.length > names.length) names.splice(0, names.length, ...found);
   }
   const field = parts[parts.length - 1];
-  const label = { controller: 'owner', name: 'name', notes: 'notes', title: 'title', winner: 'result', label: 'label', status: 'status' }[field] || field;
+  const label = { controller: 'owner', name: 'name', notes: 'notes', title: 'title', winner: 'result', third: 'third army', label: 'label', status: 'status' }[field] || field;
   const show = v => (v == null || v === '' ? '(empty)' : typeof v === 'object' ? (v.name || v.title || v.label || 'details') : String(v)).slice(0, 80);
   const where = names.join(' › ') || rootName;
   if (c.kind === 'iDeleted') return `${where}: you deleted it, but they had edited it. Your deletion was kept.`;
