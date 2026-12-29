@@ -148,6 +148,24 @@
       "lore": "Drukari raiders deployed a bomber to secure more ground for future raids. They failed, and one of their leaders was captured.",
       "noChange": true,
       "editedBy": ""
+    },
+    {
+      "id": "bt-8n5wau",
+      "title": "Chaos in Nefresh",
+      "date": "2026-12-29",
+      "system": "sys-hpi4m5",
+      "planet": "",
+      "attacker": "drukhari",
+      "defender": "necrons",
+      "winner": "attacker",
+      "players": "",
+      "notes": "",
+      "recordedBy": "MrMarauderW",
+      "third": "chaosknights",
+      "points": 1000,
+      "era": "724.103.M42",
+      "lore": "The Seraptek Heavy Construct was destroyed by the sudden assault of the Chaos Knights. The Drukhari claimed victory over the battlefield, while the Chaos Knights withdrew, leaving the Nefresh Dynasty to face the loss of one of its most ancient guardians.",
+      "noChange": true
     }
   ],
   "log": [
