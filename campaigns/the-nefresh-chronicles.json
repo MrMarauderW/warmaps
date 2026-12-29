@@ -26,6 +26,12 @@
       "name": "Drukhari",
       "color": "#9a5cff",
       "race": "drukhari"
+    },
+    {
+      "id": "chaosknights",
+      "name": "Chaos Knights",
+      "color": "#f2601c",
+      "race": "chaosknights"
     }
   ],
   "systems": [
