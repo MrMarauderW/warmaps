@@ -3,7 +3,7 @@ import { HAZARDS } from './hazards.js';
 import { $, clamp, cleanId, download, isObj } from './util.js';
 import { cleanEra, fillEras, nextEra } from './era.js';
 import { timelineEntries } from './render-timeline.js';
-import { hasGround } from './rules.js';
+import { fighters, hasGround } from './rules.js';
 import { addLog, allPlanets, curPlanet, D, fName, isRaider, otherFaction, planetIn, S, STORY_VIEW, sys } from './state.js';
 import { toast } from './ui.js';
 import { cleanJournal, J, journal, saveJournal, setJournal, trackedPlanets } from './journal.js';
@@ -76,16 +76,18 @@ export function wirePanelInput() {
     if (el.id === 'race-pick') { if (el.value) addFaction(el.value === 'custom' ? '' : el.value); return; }
     if (el.form?.id === 'battle-form') {
       if (el.name === 'ground') S.battleDraft.groundSet = true;
-      if (['system', 'planet', 'attacker', 'defender', 'winner', 'ground', 'paintAfter', 'points'].includes(el.name)) {
+      if (['system', 'planet', 'attacker', 'defender', 'third', 'winner', 'ground', 'paintAfter', 'points'].includes(el.name)) {
         const prevSystem = S.battleDraft.system, prevPlanet = S.battleDraft.planet;
         readBattleForm(el.form);
         const b = S.battleDraft;
-        if (!b.groundSet) b.transfer = !isRaider(b.attacker); // until the GM picks, raiders leave the map as it was
+        if (!b.third && b.winner === 'third') b.winner = ''; // the third army was taken out again
+        if (!b.groundSet) b.transfer = !isRaider(b.winner === 'third' ? b.third : b.attacker); // until the GM picks, raiders leave the map as it was
         if (el.name === 'system' && b.system !== prevSystem) b.planet = '';
         if ((el.name === 'system' || el.name === 'planet') && (b.system !== prevSystem || b.planet !== prevPlanet)) {
           const s = sys(b.system), p = planetIn(b.system, b.planet);
           const owner = (p ? p.controller : s?.controller) || '';
           if (owner) {
+            if (b.third === owner) b.third = b.defender === owner ? '' : b.defender; // the holder defends; the old defender steps aside
             b.defender = owner;
             if (b.attacker === owner) b.attacker = otherFaction(owner);
           }
@@ -243,7 +245,7 @@ export function wirePanelInput() {
     } else if (b.dataset.battleDel) {
       if (confirm('Delete this battle? Control changes it made stay as they are. The deletion is noted in Recent changes.')) mutate('Delete battle', d => {
         const gone = d.battles.find(x => x.id === b.dataset.battleDel);
-        if (gone) addLog(d, `Battle "${gone.title}" deleted (${fName(gone.attacker)} vs ${fName(gone.defender)}, ${gone.winner === 'draw' ? 'draw' : `${fName(gone[gone.winner])} won`})`);
+        if (gone) addLog(d, `Battle "${gone.title}" deleted (${fighters(gone).map(fName).join(' vs ')}, ${gone.winner === 'draw' ? 'draw' : `${fName(gone[gone.winner])} won`})`);
         d.battles = d.battles.filter(x => x.id !== b.dataset.battleDel);
       });
     }

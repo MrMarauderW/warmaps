@@ -6,14 +6,14 @@ import { ICONS, icon, lineSVG } from './icons.js';
 import { esc } from './util.js';
 import { eraKey, formatEra } from './era.js';
 import { battleFlavour, endFlavour, pinFlavour, startFlavour } from './flavour.js';
-import { battlePoints, battleSize } from './rules.js';
+import { battlePoints, battleSize, fighters, listOf, losersOf, threeWay, wasWon, winnerOf } from './rules.js';
 import { D, fColor, fName, isRaider, pinPlace, raceOf, S, sys } from './state.js';
 import { pinIcon } from './ui.js';
 
 const BEFORE_ALL = -1e12, UNDATED_PIN = 9e15;
 
 // Does this battle show on the timeline? Won battles do by themselves; the GM can show any battle or hide one.
-export const battleShown = b => b.timeline === 'show' || (b.timeline !== 'hide' && !!b.winner && b.winner !== 'draw');
+export const battleShown = b => b.timeline === 'show' || (b.timeline !== 'hide' && wasWon(b));
 
 // Timeline entries in order. Dated things sort by Imperial date. A battle with no Imperial date
 // sits right after the battle before it in real life (by its real date, then the order it was recorded),
@@ -75,14 +75,17 @@ function item({ id = '', cls, side, color, node, era, kicker, title, lore, meta 
 // A faction's name in its own colour, for the one-line result.
 const fTag = f => `<b style="color:${esc(fColor(f))}">${esc(fName(f))}</b>`;
 
+const tags = ids => listOf(ids.map(fTag), '<span class="muted">and</span>');
+
 function battleItem(e, side, now, avoid) {
-  const b = e.b, won = b.winner && b.winner !== 'draw';
-  const W = won ? b[b.winner] : '', L = won ? b[b.winner === 'attacker' ? 'defender' : 'attacker'] : '';
+  const b = e.b, won = wasWon(b), W = winnerOf(b), losers = losersOf(b);
+  // Ground taken in a three-way battle was lost by whoever held it, not by both losers.
+  const lost = losers.includes(b.change?.from) ? [b.change.from] : losers;
   const size = battleSize(battlePoints(b)).label;
-  const names = { winner: fName(W), loser: fName(L), attacker: fName(b.attacker), defender: fName(b.defender) };
+  const names = { winner: fName(W), loser: listOf(lost.map(fName)), attacker: fName(b.attacker), defender: fName(b.defender) };
   // The written line; the GM's own text replaces it. Worked out once so neighbours never repeat.
-  const auto = battleFlavour({ ...b, lore: '' }, names, placeOf(b), { raider: won && isRaider(W), winner: raceOf(W), loser: raceOf(L) }, avoid);
-  const result = won ? `${fTag(W)} <span class="muted">beat</span> ${fTag(L)}` : b.winner === 'draw' ? `${fTag(b.attacker)} <span class="muted">and</span> ${fTag(b.defender)} <span class="muted">drew</span>` : '<span class="muted">no result yet</span>';
+  const auto = battleFlavour({ ...b, lore: '' }, names, placeOf(b), { raider: won && isRaider(W), winner: raceOf(W), losers: losers.map(raceOf) }, avoid);
+  const result = won ? `${fTag(W)} <span class="muted">beat</span> ${tags(losers)}` : b.winner === 'draw' ? `${tags(fighters(b))} <span class="muted">drew</span>` : '<span class="muted">no result yet</span>';
   // The kicker only says what the rest of the card doesn't: an unusual size, or ground that changed hands.
   const kick = [size === 'Skirmish' || size === 'Invasion' ? size : '', b.change ? `${b.change.name} taken` : ''].filter(Boolean).map(esc).join(' · ');
   const t = `battle:${esc(b.id)}`;
@@ -92,7 +95,7 @@ function battleItem(e, side, now, avoid) {
     kicker: `${kick}${e.shown ? '' : '<span class="tlv-hidetag">Hidden from players</span>'}`,
     title: esc(b.title || 'Untitled battle'),
     lore: b.lore || auto,
-    meta: `<span>${result}</span>${placeLink(b) ? `<span class="muted">·</span>${placeLink(b)}` : ''}`,
+    meta: `<span${threeWay(b) ? ' class="tlv-three"' : ''}>${result}</span>${placeLink(b) ? `<span class="muted">·</span>${placeLink(b)}` : ''}`,
     edit: `${eraIn(t, b.era, b.title)}${loreIn(t, 'lore', b.lore, auto, b.title)}
       <select data-target="${t}" data-bind="timeline" aria-label="Show ${esc(b.title)} on the timeline" title="Won battles show by themselves. Draws and unfinished battles show only if you choose Always.">
         <option value=""${!b.timeline ? ' selected' : ''}>Show if won</option>

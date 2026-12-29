@@ -63,5 +63,16 @@ const OLD_SIZES = { skirmish: 500, battle: 1000, decisive: 1500 };
 export const battlePoints = b => Number(b.points) || OLD_SIZES[b.size] || 1000;
 export const battleSize = pts => ({ label: pts < 750 ? 'Skirmish' : pts < 1250 ? 'Battle' : pts < 1750 ? 'Decisive' : 'Invasion', weight: clamp(pts / 1000, 0.25, 3) });
 
+// Who fought: attacker, defender and, in a three-way battle, a third army. `winner` names the slot that won
+// ('attacker', 'defender', 'third'), 'draw', or '' while there is no result. Everyone else in the fight lost.
+export const SIDES = ['attacker', 'defender', 'third'];
+export const threeWay = b => !!b.third;
+export const fighters = b => (b.third ? [b.attacker, b.defender, b.third] : [b.attacker, b.defender]);
+export const wasWon = b => SIDES.includes(b.winner);
+export const winnerOf = b => (wasWon(b) ? b[b.winner] || '' : '');
+export const losersOf = b => (wasWon(b) ? SIDES.filter(k => k !== b.winner && (k !== 'third' || b.third)).map(k => b[k]) : []);
+// "A", "A and B", "A, B and C"
+export const listOf = (names, and = 'and') => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${and} ${names[names.length - 1]}`);
+
 // Raiders strike and vanish: their battles default to leaving the map as it was.
 export const RAIDERS = new Set(['drukhari']);

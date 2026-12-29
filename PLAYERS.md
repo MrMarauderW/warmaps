@@ -61,7 +61,7 @@ The journal is saved only in your browser. The GM and other players never see it
 
 ## After a game
 
-1. Tell the GM the result: where you fought, who attacked, who won, and the points played.
+1. Tell the GM the result: where you fought, who attacked, whether a third army joined in, who won, and the points played.
 2. The GM records the battle and updates the map.
 3. Reload the page about 5 minutes after the GM saves to see the new map.
 

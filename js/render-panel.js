@@ -4,7 +4,7 @@ import { RACES, emblem } from './races.js';
 import { MAP_SIZES, TERRAIN, FEATURES, SEATS, summary } from './planetgen.js';
 import { HAZARDS, DEFAULT_RADIUS, hazardType } from './hazards.js';
 import { $, esc } from './util.js';
-import { battlePoints, battleSize, claimable, hasGround, mapSizeOf, PLANET_TYPES, planetScope } from './rules.js';
+import { battlePoints, battleSize, claimable, fighters, hasGround, listOf, losersOf, mapSizeOf, PLANET_TYPES, planetScope } from './rules.js';
 import { battlesAt, curPlanet, curSys, D, faction, fColor, fName, pinPlace, planetIn, resolveSel, S, STORY_VIEW, sys } from './state.js';
 import { holders, isContested, planetMap, stats } from './data.js';
 import { area, chip, factionOptions, factionOpts, field, hazardOptions, inp, logDate, logItems, notes, pinIcon, sel, where } from './ui.js';
@@ -22,7 +22,7 @@ function battleCard(b) {
   const change = b.change ? `<div class="change">${esc(b.change.name)}: ${chip(b.change.from)} → ${chip(b.change.to)}</div>` : '';
   return `<article class="battle">
     <header><h4>${S.fresh.has(b.id) ? '<span class="new" title="Recorded since your last visit">New</span>' : ''}${esc(b.title || 'Untitled battle')}</h4>${result}</header>
-    <div class="vs">${chip(b.attacker)}<span>vs</span>${chip(b.defender)}</div>
+    <div class="vs">${fighters(b).map(f => chip(f)).join('<span>vs</span>')}</div>
     ${change}
     <div class="meta">${b.era ? `<span class="era" title="Imperial date">${esc(b.era)}</span> · ` : ''}${b.points || b.size ? `${battleSize(battlePoints(b)).label} (${battlePoints(b)} pts) · ` : ''}${b.date ? `${esc(b.date)} · ` : ''}${s ? `<a href="#" data-goto="${esc(b.system)}" data-planet="${esc(b.planet || '')}">${where(b.system, b.planet)}</a>` : where(b.system, b.planet)}${b.players ? ` · ${esc(b.players)}` : ''}${b.recordedBy ? ` · recorded by ${esc(b.recordedBy)}` : ''}${b.editedBy ? ` · edited by ${esc(b.editedBy)}` : ''}${battleShown(b) ? ` · <a href="#" data-timeline-open="${esc(b.id)}" title="Open the timeline at this battle">On the timeline</a>` : ''}</div>
     ${notes(b.notes)}
@@ -38,8 +38,8 @@ function latestCard() {
     .sort((x, y) => String(y.b.date || '').localeCompare(String(x.b.date || '')) || y.i - x.i)
     .slice(0, 3).map(x => x.b);
   const lines = recent.map(b => {
-    const res = !b.winner ? 'no result yet' : b.winner === 'draw' ? `${esc(fName(b.attacker))} and ${esc(fName(b.defender))} drew`
-      : `<strong style="color:${esc(fColor(b[b.winner]))}">${esc(fName(b[b.winner]))}</strong> beat ${esc(fName(b[b.winner === 'attacker' ? 'defender' : 'attacker']))}`;
+    const res = !b.winner ? 'no result yet' : b.winner === 'draw' ? `${esc(listOf(fighters(b).map(fName)))} drew`
+      : `<strong style="color:${esc(fColor(b[b.winner]))}">${esc(fName(b[b.winner]))}</strong> beat ${esc(listOf(losersOf(b).map(fName)))}`;
     const ch = b.change ? ` <span class="muted">· ${esc(b.change.name)} now ${esc(fName(b.change.to))}</span>` : (b.noChange && b.winner ? ' <span class="muted">· nothing changed hands</span>' : '');
     return `<li>${S.fresh.has(b.id) ? '<span class="new" title="Recorded since your last visit">New</span> ' : ''}<a href="#" data-goto="${esc(b.system)}" data-planet="${esc(b.planet || '')}">${where(b.system, b.planet)}</a>: ${res}${ch}</li>`;
   }).join('');
@@ -249,8 +249,8 @@ function battlePreview(b) {
   if (!t) return sys(b.system)?.planets.some(claimable) ? '<p class="preview muted">A battle in space doesn\'t take planets. Pick the planet to change who holds it.</p>' : '<p class="preview muted">No location picked: control won\'t change.</p>';
   const to = b[b.winner], from = t.obj.controller || '';
   if (to === from) return `<p class="preview muted">${esc(t.name)} stays ${esc(fName(to))}.</p>`;
-  const outsider = from && from !== b.attacker && from !== b.defender;
-  return `<p class="preview">${esc(t.name)}: ${chip(from)} → ${chip(to)}</p>${outsider ? `<p class="preview warn">${esc(t.name)} is held by ${esc(fName(from))}, who isn't in this battle. Check the attacker and defender.</p>` : ''}`;
+  const outsider = from && !fighters(b).includes(from);
+  return `<p class="preview">${esc(t.name)}: ${chip(from)} → ${chip(to)}</p>${outsider ? `<p class="preview warn">${esc(t.name)} is held by ${esc(fName(from))}, who isn't in this battle. Check who fought.</p>` : ''}`;
 }
 
 // The form for recording or editing a battle (S.battleDraft holds what has been entered).
@@ -259,7 +259,7 @@ function battleForm() {
   const s = sys(b.system);
   const planets = s ? s.planets : [];
   const fopts = cur => factionOpts(D().factions, cur)
-    + (cur && !faction(cur) && !b._new && D().battles.some(x => x.id === b.id && (x.attacker === cur || x.defender === cur)) ? `<option value="${esc(cur)}" selected>${esc(D().gone?.[cur] || cur)} (removed)</option>` : '');
+    + (cur && !faction(cur) && !b._new && D().battles.some(x => x.id === b.id && fighters(x).includes(cur)) ? `<option value="${esc(cur)}" selected>${esc(D().gone?.[cur] || cur)} (removed)</option>` : '');
   return `<form id="battle-form" class="card">
     <h3>${b._new ? 'Record battle' : 'Edit battle'}</h3>
     ${field('Title', `<input name="title" value="${esc(b.title)}" placeholder="e.g. Siege of the Dust Gate" required>`)}
@@ -268,8 +268,10 @@ function battleForm() {
     ${field('System', `<select name="system"><option value="">No system</option>${D().systems.map(x => `<option value="${esc(x.id)}" ${x.id === b.system ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`)}
     ${field('Planet', `<select name="planet"><option value="">In space (whole system)</option>${planets.map(x => `<option value="${esc(x.id)}" ${x.id === b.planet ? 'selected' : ''}>${esc(x.name)} (${claimable(x) ? esc(fName(x.controller)) : 'unclaimable'})</option>`).join('')}</select>`)}
     <div class="grid2">${field('Attacker', `<select name="attacker">${fopts(b.attacker)}</select>`)}${field('Defender', `<select name="defender">${fopts(b.defender)}</select>`)}</div>
+    ${field('Third army <span class="muted">(for a 1v1v1)</span>', `<select name="third" title="For a three-way battle. One army wins and the other two lose."><option value="">None</option>${fopts(b.third || '')}</select>`)}
+    ${b.third && (b.third === b.attacker || b.third === b.defender) ? '<p class="preview warn">The third army is already in this battle.</p>' : ''}
     ${b.attacker && b.attacker === b.defender ? '<p class="preview warn">Attacker and defender are the same faction.</p>' : ''}
-    ${field('Result', `<select name="winner"><option value="" ${!b.winner ? 'selected' : ''}>Choose the result…</option><option value="attacker" ${b.winner === 'attacker' ? 'selected' : ''}>${esc(fName(b.attacker))} (attacker) won</option><option value="defender" ${b.winner === 'defender' ? 'selected' : ''}>${esc(fName(b.defender))} (defender) won</option><option value="draw" ${b.winner === 'draw' ? 'selected' : ''}>Draw</option></select>`)}
+    ${field('Result', `<select name="winner"><option value="" ${!b.winner ? 'selected' : ''}>Choose the result…</option><option value="attacker" ${b.winner === 'attacker' ? 'selected' : ''}>${esc(fName(b.attacker))} (attacker) won</option><option value="defender" ${b.winner === 'defender' ? 'selected' : ''}>${esc(fName(b.defender))} (defender) won</option>${b.third ? `<option value="third" ${b.winner === 'third' ? 'selected' : ''}>${esc(fName(b.third))} (third army) won</option>` : ''}<option value="draw" ${b.winner === 'draw' ? 'selected' : ''}>Draw</option></select>`)}
     ${field('Ground', `<select name="ground" title="Raids and skirmishes often leave the map as it was"><option value="take" ${b.transfer ? 'selected' : ''}>Winner takes the ${b.planet ? 'planet' : 'system'}</option><option value="keep" ${b.transfer ? '' : 'selected'}>Nothing changes hands (a raid, or already updated)</option></select>`)}
     ${battlePreview(b)}
     ${b.planet ? `<label class="check" title="After saving, open the planet map with the Territory tool ready in the winner's colour"><input type="checkbox" name="paintAfter" ${b.paintAfter ? 'checked' : ''}> Then paint the captured ground on the planet map</label>` : ''}

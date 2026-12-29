@@ -5,7 +5,7 @@ import { MAP_SIZES, SEATS, generatePlanet } from './planetgen.js';
 import { HAZARDS, DEFAULT_RADIUS } from './hazards.js';
 import { cleanEra } from './era.js';
 import { clamp, cleanColor, cleanId, cleanNum, cleanText, isObj, oneOf, uid } from './util.js';
-import { claimable, COORD_MAX, DATA_VERSION, mapSizeOf, NEUTRAL, PLANET_TYPES, planetScope, STAR_COLORS, systemOwnerFrom } from './rules.js';
+import { claimable, COORD_MAX, DATA_VERSION, fighters, losersOf, mapSizeOf, NEUTRAL, PLANET_TYPES, planetScope, SIDES, STAR_COLORS, systemOwnerFrom, winnerOf } from './rules.js';
 import { addLog, D, faction } from './state.js';
 
 /* Campaign files can come from anyone's repository (?repo=) or a backup file, so every value that
@@ -58,8 +58,14 @@ function sanitize(d) {
   d.battles = list('battles').map(b => {
     const q = { ...b, id: cleanId(b.id) || uid('bt'), title: cleanText(b.title), date: /^\d{4}-\d{2}-\d{2}$/.test(b.date) ? b.date : '',
       system: cleanId(b.system), planet: cleanId(b.planet), attacker: cleanId(b.attacker), defender: cleanId(b.defender),
-      winner: oneOf(b.winner, ['attacker', 'defender', 'draw', ''], ''), players: cleanText(b.players), notes: cleanText(b.notes),
+      winner: oneOf(b.winner, [...SIDES, 'draw', ''], ''), players: cleanText(b.players), notes: cleanText(b.notes),
       recordedBy: cleanText(b.recordedBy), editedBy: cleanText(b.editedBy) };
+    // The third army is optional, and never one of the other two.
+    q.third = cleanId(b.third);
+    if (!q.third || q.third === q.attacker || q.third === q.defender) {
+      if (q.winner === 'third') q.winner = !q.third ? '' : q.third === q.attacker ? 'attacker' : 'defender';
+      delete q.third;
+    }
     if (b.points != null) q.points = cleanNum(b.points, 1000);
     if (b.era != null) { q.era = cleanEra(b.era); if (!q.era) delete q.era; }
     if (b.lore != null) { q.lore = plain(b.lore); if (!q.lore) delete q.lore; }
@@ -182,10 +188,10 @@ export function stats() {
   });
   d.battles.forEach(b => {
     if (!b.winner) return;
-    if (b.winner === 'draw') { [b.attacker, b.defender].forEach(f => st[f] && st[f].draws++); return; }
-    const w = b[b.winner], l = b[b.winner === 'attacker' ? 'defender' : 'attacker'];
+    if (b.winner === 'draw') { fighters(b).forEach(f => st[f] && st[f].draws++); return; }
+    const w = winnerOf(b);
     if (st[w]) st[w].wins++;
-    if (st[l]) st[l].losses++;
+    losersOf(b).forEach(f => st[f] && st[f].losses++);
   });
   return st;
 }
