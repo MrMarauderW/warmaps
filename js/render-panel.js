@@ -10,7 +10,7 @@ import { holders, isContested, planetMap, stats } from './data.js';
 import { area, chip, factionOptions, factionOpts, field, hazardOptions, inp, logDate, logItems, notes, pinIcon, sel, where } from './ui.js';
 import { panelStory } from './render-story.js';
 import { holdAnim, resumeAnim } from './view.js';
-import { battleShown, panelTimeline } from './render-timeline.js';
+import { battleShown, markLongCards, panelTimeline } from './render-timeline.js';
 import { startWarp, stopWarp } from './warp.js';
 
 // One battle in a list: result, who fought, what changed hands, where and when.
@@ -333,6 +333,7 @@ export function renderPanel() {
     const old = $('#timeline-panel .tlv-scroll'), x = old?.scrollLeft || 0, y = old?.scrollTop || 0;
     $('#timeline-panel').innerHTML = panelTimeline();
     const sc = $('#timeline-panel .tlv-scroll');
+    markLongCards(sc);
     if (sc) { sc.scrollLeft = x; sc.scrollTop = y; }
   }
 }

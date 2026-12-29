@@ -65,11 +65,27 @@ function item({ id = '', cls, side, color, node, era, kicker, title, lore, meta 
     <div class="tlv-card">
       <div class="tlv-kicker">${now ? '<b class="tlv-nowtag">Now</b>' : ''}${era ? `<span class="tlv-date" title="Imperial date">${esc(era)}</span>` : ''}<span>${kicker}</span></div>
       <h3>${title}</h3>
-      ${S.edit ? edit : `<p class="tlv-lore" title="${esc(lore)}">${esc(lore)}</p>`}
+      ${S.edit ? edit : `<p class="tlv-lore" title="${esc(lore)}">${esc(lore)}</p><button class="tlv-more" data-tl-more aria-expanded="false" hidden>More</button>`}
       ${meta ? `<div class="tlv-meta">${meta}</div>` : ''}
     </div>
     <span class="tlv-node" aria-hidden="true">${node}</span>
   </li>`;
+}
+
+// Long text is cut to keep the cards even. Only a card with something cut off gets its More button.
+export function markLongCards(root) {
+  root?.querySelectorAll('.tlv-card:not(.tlv-open)').forEach(c => {
+    const more = c.querySelector('.tlv-more');
+    if (more) more.hidden = ![...c.querySelectorAll('.tlv-lore, h3')].some(el => el.scrollHeight > el.clientHeight + 2);
+  });
+}
+
+// More / Less: show a card's whole text, or cut it again.
+export function toggleCard(btn) {
+  const open = btn.closest('.tlv-card').classList.toggle('tlv-open');
+  btn.textContent = open ? 'Less' : 'More';
+  btn.setAttribute('aria-expanded', String(open));
+  (open ? btn.closest('.tlv-card') : btn).scrollIntoView({ block: 'nearest', inline: 'nearest' }); // the whole card, once it's open
 }
 
 // A faction's name in its own colour, for the one-line result.
