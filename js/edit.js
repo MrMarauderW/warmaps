@@ -292,10 +292,17 @@ export function saveBattle(form) {
   toast(rec.change && b.transfer ? `${rec.change.name} is now ${fName(rec.change.to)}. Press Save to publish.` : 'Battle saved. Press Save to publish.');
 }
 
+// In a system with a single planet to fight over, a battle is taken to be on it. The GM can still pick "In space".
+export function onlyPlanet(sysId) {
+  const ps = sys(sysId)?.planets || [];
+  return ps.length === 1 && claimable(ps[0]) ? ps[0].id : '';
+}
+
 // Open a blank battle form, filled in from where you are.
 export function newBattle(sysId = '', planetId = '') {
   const system = sysId || S.systemId || (S.sel?.kind === 'system' ? S.sel.id : '');
   const s = sys(system);
+  planetId ||= (S.level === 'planet' && system === S.systemId && S.planetId) || onlyPlanet(system);
   const p = planetId ? planetIn(system, planetId) : null;
   const defender = (p ? p.controller : s?.controller) || '';
   const attacker = otherFaction(defender);

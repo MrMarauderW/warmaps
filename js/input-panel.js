@@ -2,7 +2,7 @@
 import { HAZARDS } from './hazards.js';
 import { $, clamp, cleanId, download, isObj } from './util.js';
 import { cleanEra, fillEras, nextEra } from './era.js';
-import { timelineEntries } from './render-timeline.js';
+import { timelineEntries, toggleCard } from './render-timeline.js';
 import { fighters, hasGround } from './rules.js';
 import { addLog, allPlanets, curPlanet, D, fName, isRaider, otherFaction, planetIn, S, STORY_VIEW, sys } from './state.js';
 import { toast } from './ui.js';
@@ -11,7 +11,7 @@ import { renderMap } from './render-map.js';
 import { counterValue, journalNews, myFaction, storyTheme } from './render-story.js';
 import { renderPanel, toggleTimeline } from './render-panel.js';
 import { goPlanet, goSystem, goTo, goToPin } from './nav.js';
-import { addFaction, deleteItem, mutate, newBattle, objName, readBattleForm, saveBattle, targetObj } from './edit.js';
+import { addFaction, deleteItem, mutate, newBattle, objName, onlyPlanet, readBattleForm, saveBattle, targetObj } from './edit.js';
 import { fullLogDialog } from './dialogs.js';
 
 function setJ(path, value) {
@@ -82,7 +82,7 @@ export function wirePanelInput() {
         const b = S.battleDraft;
         if (!b.third && b.winner === 'third') b.winner = ''; // the third army was taken out again
         if (!b.groundSet) b.transfer = !isRaider(b.winner === 'third' ? b.third : b.attacker); // until the GM picks, raiders leave the map as it was
-        if (el.name === 'system' && b.system !== prevSystem) b.planet = '';
+        if (el.name === 'system' && b.system !== prevSystem) b.planet = onlyPlanet(b.system);
         if ((el.name === 'system' || el.name === 'planet') && (b.system !== prevSystem || b.planet !== prevPlanet)) {
           const s = sys(b.system), p = planetIn(b.system, b.planet);
           const owner = (p ? p.controller : s?.controller) || '';
@@ -158,6 +158,7 @@ export function wirePanelInput() {
     if (!b) return;
     if (b.dataset.retry !== undefined) { location.reload(); return; }
     if (b.dataset.eraRoll !== undefined) { const f = b.closest('form'); if (f) f.era.value = nextEra(D()); return; }
+    if (b.dataset.tlMore !== undefined) { toggleCard(b); return; }
     if (b.dataset.tlOff) { const id = b.dataset.tlOff; mutate('Take pin off timeline', d => { const p = d.pins.find(x => x.id === id); if (p) delete p.timeline; }); return; }
     if (b.dataset.tlFill !== undefined) { mutate('Date the undated battles', d => fillEras(timelineEntries(d, true))); return; }
     if (b.dataset.tlJump) {

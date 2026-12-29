@@ -10,6 +10,7 @@ import { applyVB, fit, onZoomRedraw, setSheet, zoom } from './view.js';
 import { renderMap } from './render-map.js';
 import { renderToolbar, renderTop, TOOLS } from './render-bars.js';
 import { renderPanel, toggleStory, toggleTimeline } from './render-panel.js';
+import { markLongCards } from './render-timeline.js';
 import { render } from './render.js';
 import { startWarp } from './warp.js';
 import { goPlanet, goSector, goSystem, select } from './nav.js';
@@ -186,6 +187,10 @@ document.addEventListener('keydown', e => {
 // Leaving with unsaved changes asks first.
 window.addEventListener('beforeunload', e => { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });
 window.addEventListener('resize', applyVB);
+// What fits on a timeline card changes with the window and once an army's font has loaded.
+const recheckCards = () => { if (S.timelineOpen) markLongCards($('#timeline-panel')); };
+window.addEventListener('resize', recheckCards);
+document.fonts?.addEventListener?.('loadingdone', recheckCards);
 /* ---------- story drawer and army choice ---------- */
 $('#btn-story').addEventListener('click', () => toggleStory());
 $('#drawer-close').addEventListener('click', () => toggleStory(false));
