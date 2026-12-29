@@ -71,7 +71,8 @@
             "14,22": "necrons",
             "15,22": "necrons",
             "16,22": "necrons",
-            "17,22": "necrons"
+            "17,22": "necrons",
+            "14,23": "chaosknights"
           }
         }
       ]
@@ -199,6 +200,16 @@
       "at": "2026-12-23T18:32:43.284Z",
       "by": "MrMarauderW",
       "text": "Ground on Nefresh I painted for Necrons"
+    },
+    {
+      "at": "2026-12-29T15:58:20.082Z",
+      "by": "MrMarauderW",
+      "text": "Ground on Nefresh I painted for Chaos Knights"
+    },
+    {
+      "at": "2026-12-29T16:07:55.760Z",
+      "by": "MrMarauderW",
+      "text": "Ground on Nefresh I cleared"
     }
   ],
   "gone": {},
